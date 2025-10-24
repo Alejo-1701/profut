@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Qt / build artifacts
+*.qmlc
+*.jsc
+build/
+dist/
+
+# App data/cache
+assets/cache/
+# Optional: comment this if you want to version backgrounds
+assets/backgrounds/
+
+# Local DB
+futbol.db
