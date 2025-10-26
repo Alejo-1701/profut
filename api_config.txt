@@ -1,0 +1,6 @@
+# Configuración de la API Sportmonks
+# Obtén tu token gratuito en: https://www.sportmonks.com/football-api
+SPORTMONKS_API_TOKEN=tu_token_aqui
+
+# Ejemplo de token (reemplaza con tu token real):
+# SPORTMONKS_API_TOKEN=abc123def456ghi789jkl012mno345pqr678stu901vwx234yz567890

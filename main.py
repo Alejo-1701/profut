@@ -1,3 +1,9 @@
+"""Punto de entrada de la aplicación (bloque principal).
+
+ - Crea la instancia de QApplication.
+ - Muestra la ventana de Login.
+ - Inicia el loop de eventos de Qt.
+ """
 from PySide6.QtWidgets import QApplication
 import sys
 from login import LoginWindow

@@ -1,3 +1,8 @@
+"""Ventana de registro de usuarios.
+
+- Permite crear una nueva cuenta en la BD local.
+- UI con estilo glass y navegación de regreso al Login.
+"""
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QLabel,
     QLineEdit, QPushButton, QMessageBox, QHBoxLayout,
@@ -12,6 +17,7 @@ from animations import fade_in
 from database import register_user
 
 class RegisterWindow(QDialog):
+    """Diálogo modal para crear un nuevo usuario."""
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Registrarse - Football App")
@@ -26,32 +32,18 @@ class RegisterWindow(QDialog):
         self.showFullScreen()
 
     def setup_ui(self):
+        """Configura y estiliza los controles del formulario de registro."""
         self.setObjectName("RegisterRoot")
         self.setStyleSheet(
             """
             QFrame#Card {
-                background-color: rgba(17, 20, 24, 0.60);
-                border: 1px solid rgba(40, 48, 57, 0.45);
-                border-radius: 16px;
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, 
+                    stop:0 rgba(28, 33, 39, 0.95), stop:1 rgba(40, 48, 57, 0.9));
+                border: 1px solid rgba(102, 126, 234, 0.2);
+                border-radius: 20px;
+                /* Qt Stylesheets no soporta backdrop-filter; el blur se maneja en el fondo */
             }
             QLabel { color: #e5e7eb; }
-            QLineEdit {
-                background-color: #1c2127;
-                border: 1px solid #2a3139;
-                border-radius: 8px;
-                padding: 10px 12px;
-                color: #e5e7eb;
-            }
-            QPushButton#Primary {
-                background-color: #2d6cdf;
-                color: white;
-                border: none;
-                border-radius: 10px;
-                padding: 12px 14px;
-                font-weight: 700;
-            }
-            QPushButton#Primary:hover { background-color: #245bd1; }
-            QPushButton#Primary:pressed { background-color: #1d4fbf; }
         """
         )
 
@@ -79,75 +71,239 @@ class RegisterWindow(QDialog):
 
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(28, 24, 28, 24)
-        card_layout.setSpacing(16)
+        card_layout.setSpacing(12)
 
-        # Título
+        # Logo limpio sin contenedor
+        icon = QLabel()
+        # Cargar imagen del logo desde assets/images/logo.png
+        logo_pixmap = QPixmap("assets/images/logo.png")
+        if not logo_pixmap.isNull():
+            # Escalar la imagen a 120x120 manteniendo proporción
+            scaled_logo = logo_pixmap.scaled(120, 120, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            icon.setPixmap(scaled_logo)
+        else:
+            # Fallback al icono de fútbol si no se encuentra la imagen
+            icon.setPixmap(qta.icon("fa5s.futbol", color="#ffffff").pixmap(120, 120))
+        icon.setAlignment(Qt.AlignCenter)
+
+        card_layout.addWidget(icon, alignment=Qt.AlignHCenter)
+
+        # Títulos
         title = QLabel("Crear nueva cuenta")
-        title.setStyleSheet("font-size: 26px; font-weight: 800;")
-        subtitle = QLabel("Completa los datos para registrarte.")
-        subtitle.setStyleSheet("color:#9daabb; font-size: 13px;")
+        title.setStyleSheet("font-size: 24px; font-weight: 700; color: #ffffff; margin-top: 8px;")
+        subtitle = QLabel("Completa los datos para registrarte")
+        subtitle.setStyleSheet("color: #9daabb; font-size: 14px; margin-bottom: 20px;")
         card_layout.addWidget(title, alignment=Qt.AlignHCenter)
         card_layout.addWidget(subtitle, alignment=Qt.AlignHCenter)
 
-        # Usuario
+        # Usuario con icono mejorado
         user_label = QLabel("Nombre de usuario")
-        user_label.setStyleSheet("font-weight: 600; font-size: 13px;")
+        user_label.setStyleSheet("font-weight: 600; font-size: 13px; color: #e5e7eb;")
         card_layout.addWidget(user_label)
+
         user_row = QHBoxLayout()
         user_icon = QLabel()
-        user_icon.setPixmap(qta.icon("fa5s.user", color="#c8d4e8").pixmap(20, 20))
-        user_icon.setFixedWidth(28)
+        user_pixmap = QPixmap("assets/icons/cil-user.png")
+        if not user_pixmap.isNull():
+            scaled_user = user_pixmap.scaled(14, 14, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            user_icon.setPixmap(scaled_user)
+        else:
+            user_icon.setPixmap(qta.icon("fa5s.user", color="#667eea").pixmap(14, 14))
+        user_icon.setFixedWidth(40)
         user_icon.setAlignment(Qt.AlignCenter)
         self.username_input = QLineEdit()
-        self.username_input.setPlaceholderText("Nuevo usuario")
+        self.username_input.setPlaceholderText("Ingresa tu nombre de usuario")
+        self.username_input.setStyleSheet("""
+            QLineEdit {
+                background-color: transparent;
+                border: none;
+                padding: 8px 12px;
+                color: #e5e7eb;
+                font-size: 14px;
+            }
+            QLineEdit:focus {
+                background-color: rgba(102, 126, 234, 0.1);
+            }
+        """)
         user_row.addWidget(user_icon)
         user_row.addWidget(self.username_input)
-        user_wrap = QFrame(); user_wrap.setLayout(user_row)
-        user_wrap.setStyleSheet("background-color:#1c2127; border:1px solid #2a3139; border-radius:8px; padding:6px 8px;")
+        user_wrap = QFrame()
+        user_wrap.setLayout(user_row)
+        user_wrap.setStyleSheet("""
+            QFrame {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, 
+                    stop:0 rgba(28, 33, 39, 0.9), stop:1 rgba(40, 48, 57, 0.8));
+                border: 2px solid rgba(102, 126, 234, 0.4);
+                border-radius: 12px;
+                padding: 6px 10px;
+            }
+            QFrame:hover {
+                border-color: rgba(102, 126, 234, 0.8);
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, 
+                    stop:0 rgba(102, 126, 234, 0.1), stop:1 rgba(118, 75, 162, 0.1));
+            }
+            QFrame:focus-within {
+                border-color: #667eea;
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, 
+                    stop:0 rgba(102, 126, 234, 0.15), stop:1 rgba(118, 75, 162, 0.15));
+                box-shadow: 0 0 20px rgba(102, 126, 234, 0.3);
+            }
+        """)
         card_layout.addWidget(user_wrap)
 
-        # Contraseña
+        # Contraseña con icono mejorado
         pass_label = QLabel("Contraseña")
-        pass_label.setStyleSheet("font-weight: 600; font-size: 13px;")
+        pass_label.setStyleSheet("font-weight: 600; font-size: 13px; color: #e5e7eb;")
         card_layout.addWidget(pass_label)
+
         pass_row = QHBoxLayout()
         pass_icon = QLabel()
-        pass_icon.setPixmap(qta.icon("fa5s.lock", color="#c8d4e8").pixmap(20, 20))
-        pass_icon.setFixedWidth(28)
+        pass_pixmap = QPixmap("assets/icons/cil-lock-locked.png")
+        if not pass_pixmap.isNull():
+            scaled_pass = pass_pixmap.scaled(14, 14, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            pass_icon.setPixmap(scaled_pass)
+        else:
+            pass_icon.setPixmap(qta.icon("fa5s.lock", color="#667eea").pixmap(14, 14))
+        pass_icon.setFixedWidth(40)
         pass_icon.setAlignment(Qt.AlignCenter)
         self.password_input = QLineEdit()
-        self.password_input.setPlaceholderText("Contraseña")
+        self.password_input.setPlaceholderText("Ingresa tu contraseña")
         self.password_input.setEchoMode(QLineEdit.Password)
+        self.password_input.setStyleSheet("""
+            QLineEdit {
+                background-color: transparent;
+                border: none;
+                padding: 8px 12px;
+                color: #e5e7eb;
+                font-size: 14px;
+            }
+            QLineEdit:focus {
+                background-color: rgba(102, 126, 234, 0.1);
+            }
+        """)
         pass_row.addWidget(pass_icon)
         pass_row.addWidget(self.password_input)
-        pass_wrap = QFrame(); pass_wrap.setLayout(pass_row)
-        pass_wrap.setStyleSheet("background-color:#1c2127; border:1px solid #2a3139; border-radius:8px; padding:6px 8px;")
+        pass_wrap = QFrame()
+        pass_wrap.setLayout(pass_row)
+        pass_wrap.setStyleSheet("""
+            QFrame {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, 
+                    stop:0 rgba(28, 33, 39, 0.9), stop:1 rgba(40, 48, 57, 0.8));
+                border: 2px solid rgba(102, 126, 234, 0.4);
+                border-radius: 12px;
+                padding: 6px 10px;
+            }
+            QFrame:hover {
+                border-color: rgba(102, 126, 234, 0.8);
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, 
+                    stop:0 rgba(102, 126, 234, 0.1), stop:1 rgba(118, 75, 162, 0.1));
+            }
+            QFrame:focus-within {
+                border-color: #667eea;
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, 
+                    stop:0 rgba(102, 126, 234, 0.15), stop:1 rgba(118, 75, 162, 0.15));
+                box-shadow: 0 0 20px rgba(102, 126, 234, 0.3);
+            }
+        """)
         card_layout.addWidget(pass_wrap)
 
-        # Confirmación
+        # Confirmación con icono mejorado
         conf_label = QLabel("Confirmar contraseña")
-        conf_label.setStyleSheet("font-weight: 600; font-size: 13px;")
+        conf_label.setStyleSheet("font-weight: 600; font-size: 13px; color: #e5e7eb;")
         card_layout.addWidget(conf_label)
+
         conf_row = QHBoxLayout()
         conf_icon = QLabel()
-        conf_icon.setPixmap(qta.icon("fa5s.lock", color="#c8d4e8").pixmap(20, 20))
-        conf_icon.setFixedWidth(28)
+        conf_pixmap = QPixmap("assets/icons/cil-check-circle.png")
+        if not conf_pixmap.isNull():
+            scaled_conf = conf_pixmap.scaled(14, 14, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            conf_icon.setPixmap(scaled_conf)
+        else:
+            conf_icon.setPixmap(qta.icon("fa5s.check-circle", color="#667eea").pixmap(14, 14))
+        conf_icon.setFixedWidth(40)
         conf_icon.setAlignment(Qt.AlignCenter)
         self.confirm_input = QLineEdit()
-        self.confirm_input.setPlaceholderText("Confirmar contraseña")
+        self.confirm_input.setPlaceholderText("Confirma tu contraseña")
         self.confirm_input.setEchoMode(QLineEdit.Password)
+        self.confirm_input.setStyleSheet("""
+            QLineEdit {
+                background-color: transparent;
+                border: none;
+                padding: 8px 12px;
+                color: #e5e7eb;
+                font-size: 14px;
+            }
+            QLineEdit:focus {
+                background-color: rgba(102, 126, 234, 0.1);
+            }
+        """)
         conf_row.addWidget(conf_icon)
         conf_row.addWidget(self.confirm_input)
-        conf_wrap = QFrame(); conf_wrap.setLayout(conf_row)
-        conf_wrap.setStyleSheet("background-color:#1c2127; border:1px solid #2a3139; border-radius:8px; padding:6px 8px;")
+        conf_wrap = QFrame()
+        conf_wrap.setLayout(conf_row)
+        conf_wrap.setStyleSheet("""
+            QFrame {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, 
+                    stop:0 rgba(28, 33, 39, 0.9), stop:1 rgba(40, 48, 57, 0.8));
+                border: 2px solid rgba(102, 126, 234, 0.4);
+                border-radius: 12px;
+                padding: 6px 10px;
+            }
+            QFrame:hover {
+                border-color: rgba(102, 126, 234, 0.8);
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, 
+                    stop:0 rgba(102, 126, 234, 0.1), stop:1 rgba(118, 75, 162, 0.1));
+            }
+            QFrame:focus-within {
+                border-color: #667eea;
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, 
+                    stop:0 rgba(102, 126, 234, 0.15), stop:1 rgba(118, 75, 162, 0.15));
+                box-shadow: 0 0 20px rgba(102, 126, 234, 0.3);
+            }
+        """)
         card_layout.addWidget(conf_wrap)
 
-        # Botón Registrar
-        self.register_button = QPushButton("Registrar")
+        # Botón Registrar mejorado
+        self.register_button = QPushButton("→ Registrar")
         self.register_button.setObjectName("Primary")
+        # Usar icono personalizado para el botón de registro
+        register_icon_pixmap = QPixmap("assets/icons/cil-user-follow.png")
+        if not register_icon_pixmap.isNull():
+            scaled_register_icon = register_icon_pixmap.scaled(12, 12, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            self.register_button.setIcon(QIcon(scaled_register_icon))
+        else:
+            self.register_button.setIcon(qta.icon("fa5s.user-plus", color="#ffffff"))
+        self.register_button.setStyleSheet("""
+            QPushButton#Primary {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, 
+                    stop:0 #667eea, stop:1 #764ba2);
+                border: none;
+                border-radius: 12px;
+                padding: 14px 20px;
+                font-weight: 700;
+                font-size: 15px;
+                color: #ffffff;
+            }
+            QPushButton#Primary:hover {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, 
+                    stop:0 #5a6fd8, stop:1 #6a4190);
+                /* Qt Stylesheets no soporta transform; usar color como feedback */
+            }
+            QPushButton#Primary:pressed {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, 
+                    stop:0 #4c5bc4, stop:1 #5a3578);
+            }
+        """)
         self.register_button.clicked.connect(self.handle_register)
         card_layout.addSpacing(6)
         card_layout.addWidget(self.register_button)
+
+        # Enlace de regreso al login
+        bottom = QLabel("¿Ya tienes una cuenta? <a href='#' style='color: #667eea; text-decoration: none; font-weight: 600;'>Inicia sesión</a>")
+        bottom.setAlignment(Qt.AlignCenter)
+        bottom.setStyleSheet("color: #9daabb; font-size: 13px; margin-top: 8px;")
+        bottom.linkActivated.connect(self.go_back)
+        card_layout.addWidget(bottom)
 
         root.addWidget(card, alignment=Qt.AlignHCenter)
         root.addStretch()
@@ -155,6 +311,7 @@ class RegisterWindow(QDialog):
         self._init_background()
 
     def _init_background(self):
+        """Inicializa el fondo con imagen remota (o local) y aplica blur."""
         self.setAutoFillBackground(True)
         # Usa la misma URL que el login con fallback local
         self.bg_pixmap = QPixmap()
@@ -170,6 +327,7 @@ class RegisterWindow(QDialog):
         self._update_background()
 
     def _update_background(self):
+        """Recompone el fondo cuando cambia el tamaño de la ventana."""
         if not getattr(self, 'bg_pixmap', QPixmap()).isNull():
             wnd = self.size()
             scaled = self.bg_pixmap.scaled(wnd, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
@@ -200,15 +358,18 @@ class RegisterWindow(QDialog):
             self.setPalette(pal)
 
     def resizeEvent(self, event):
+        """Ajusta el fondo al redimensionar la ventana."""
         self._update_background()
         return super().resizeEvent(event)
 
     def go_back(self):
+        """Cierra el registro y vuelve al Login preservando transición."""
         self.hide()
         fade_in(self.parent)
         self.parent.show()
 
     def handle_register(self):
+        """Valida datos y registra al usuario en la base de datos local."""
         username = self.username_input.text()
         password = self.password_input.text()
         confirm = self.confirm_input.text()

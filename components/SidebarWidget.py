@@ -1,9 +1,16 @@
+"""Barra lateral (sidebar) con expansión al pasar el mouse.
+
+- Controla navegación entre páginas del dashboard.
+- Se expande/contrae con animación al hover.
+"""
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QPushButton
 from PySide6.QtGui import QIcon
 from PySide6.QtCore import QPropertyAnimation, QEasingCurve
 
 class SidebarWidget(QWidget):
+    """Sidebar compacta que se expande al hacer hover."""
     def __init__(self, dashboard):
+        """Recibe la referencia al dashboard para cambiar de página."""
         super().__init__()
         self.dashboard = dashboard
         self.setMinimumWidth(50)
@@ -30,12 +37,15 @@ class SidebarWidget(QWidget):
         self.expand_sidebar(False)
 
     def enterEvent(self, event):
+        """Expande la barra al entrar el cursor."""
         self.expand_sidebar(True)
 
     def leaveEvent(self, event):
+        """Contrae la barra al salir el cursor."""
         self.expand_sidebar(False)
 
     def expand_sidebar(self, expanded):
+        """Anima el ancho y cambia los textos según el estado expandido."""
         if self.sidebar_expanded == expanded:
             return
         self.sidebar_expanded = expanded

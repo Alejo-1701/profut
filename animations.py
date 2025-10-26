@@ -1,7 +1,12 @@
+"""Utilidades de animación para transiciones de UI.
+
+- Incluye un helper para hacer fade-in de ventanas/widgets.
+"""
 from PySide6.QtCore import QPropertyAnimation, QEasingCurve
 
 
 def fade_in(widget, duration: int = 250):
+    """Aplica una animación de aparición gradual (fade-in) al widget."""
     try:
         widget.setWindowOpacity(0.0)
         widget.show()

@@ -1,3 +1,9 @@
+"""Dashboard principal de la aplicación.
+
+- Orquesta navegación entre páginas (Inicio, Jugadores, Configuración, etc.).
+- Renderiza carrusel de competiciones y tarjetas de estadísticas.
+- Aplica un fondo con blur y overlay para estética tipo glass.
+"""
 from components.TopBarWidget import TopBarWidget
 
 from PySide6.QtWidgets import (
@@ -9,13 +15,43 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QIcon, QPixmap, QPalette, QBrush, QImage, QPainter, QColor, QAction, QDesktopServices, QFont
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtWidgets import QGraphicsBlurEffect, QGraphicsScene, QGraphicsPixmapItem
+from PySide6.QtWidgets import QGraphicsDropShadowEffect
 from PySide6.QtCore import Qt, QTimer, QSize, QThreadPool, QRunnable, QObject, Signal
 import qtawesome as qta
 import sys
-from statsbomb_api import get_competitions, get_matches, get_events
+# Eliminado StatsBomb: trabajamos solo con Sportmonks
 import requests
 import os
 from pathlib import Path
+import json
+from sportmonks_api import (
+    get_team_schedule_or_fixtures,
+    get_team_fixtures,
+    get_league_fixtures,
+    SportmonksApiError,
+    SportmonksAuthError,
+)
+from performance_config import get_config
+
+
+class _ApiTaskSignals(QObject):
+    finished = Signal(object, object)
+
+
+class _ApiRunnable(QRunnable):
+    def __init__(self, fn, *args, **kwargs):
+        super().__init__()
+        self.fn = fn
+        self.args = args
+        self.kwargs = kwargs
+        self.signals = _ApiTaskSignals()
+
+    def run(self):
+        try:
+            data = self.fn(*self.args, **self.kwargs)
+            self.signals.finished.emit(data, None)
+        except Exception as e:
+            self.signals.finished.emit(None, e)
 
 
 # Aplicamos el mismo tema global
@@ -74,6 +110,7 @@ def apply_dark_gray_gradient_theme(app):
 
 
 class DashboardWindow(QWidget):
+    """Ventana principal del dashboard con navegación y UI principal."""
     def __init__(self, username):
         super().__init__()
         # Asegura el tema y prepara fondo Glass
@@ -84,14 +121,15 @@ class DashboardWindow(QWidget):
         self.resize(1000, 600)
         self.setMinimumSize(800, 500)
         self.username = username
+        self.team_id = 3468
         self.sidebar_expanded = False
-        self.blur_radius = 8
+        self.blur_radius = get_config("background", "blur_radius", 8)
         self._bg_cache_size = None
         self._bg_cache_pixmap = None
         self._image_cache = {}
         self.threadpool = QThreadPool.globalInstance()
         self._downloads_inflight = 0
-        self._downloads_max = 3
+        self._downloads_max = get_config("api", "max_concurrent_downloads", 3)
         self._crest_cache_dir = Path("assets/cache/crests")
         try:
             self._crest_cache_dir.mkdir(parents=True, exist_ok=True)
@@ -114,6 +152,14 @@ class DashboardWindow(QWidget):
         self.config_page = self.create_config_page()
         # Páginas dinámicas
         self.matches_page = QWidget()
+        self.matches_layout = QVBoxLayout()
+        self.matches_layout.setContentsMargins(16, 16, 16, 16)
+        self.matches_layout.setSpacing(8)
+        ph = QLabel("Cargando partidos…")
+        ph.setStyleSheet("color:#cfd5db; padding:8px;")
+        self.matches_layout.addWidget(ph)
+        self.matches_layout.addStretch()
+        self.matches_page.setLayout(self.matches_layout)
         self.match_detail_page = QWidget()
 
         self.stack_layout.addWidget(self.dashboard_page)
@@ -129,11 +175,21 @@ class DashboardWindow(QWidget):
         self.main_layout.addLayout(self.stack_layout)
         self.setLayout(self.main_layout)'''
         self.main_layout.addLayout(self.content_layout)
-        # Fondo (imagen + blur + degradado)
+        # Solo fondo sólido inicial - ultra rápido
         self._init_background()
         self.setLayout(self.main_layout)
-        # Abrir a pantalla completa
+        
+        # Mostrar ventana inmediatamente
         self.showFullScreen()
+        
+        # Optimizar el carrusel para mejor rendimiento
+        QTimer.singleShot(100, self._optimize_carousel_performance)
+
+    def _optimize_carousel_performance(self):
+        """Optimiza el rendimiento del carrusel después de la carga inicial."""
+        if hasattr(self, 'carousel_timer') and self.carousel_timer is not None:
+            # Usar configuración para la frecuencia de actualización
+            self.carousel_timer.setInterval(get_config("carousel", "scroll_interval", 50))
 
     def create_sidebar(self):
         pass
@@ -166,6 +222,11 @@ class DashboardWindow(QWidget):
         btn_players.clicked.connect(lambda: self.stack_layout.setCurrentIndex(1))
         btn_players.setStyleSheet("text-align: left; padding: 8px 12px; background-color: transparent; border-radius:8px;")
 
+        btn_matches = QPushButton(" Matches")
+        btn_matches.setIcon(QIcon("assets/icons/cil-list.png"))
+        btn_matches.clicked.connect(self._open_matches_page)
+        btn_matches.setStyleSheet("text-align: left; padding: 8px 12px; background-color: transparent; border-radius:8px;")
+
         btn_profile = QPushButton(" Profile")
         btn_profile.setIcon(QIcon("assets/icons/cil-user.png"))
         btn_profile.clicked.connect(lambda: self.stack_layout.setCurrentIndex(2))
@@ -173,6 +234,7 @@ class DashboardWindow(QWidget):
 
         nav.addWidget(btn_home)
         nav.addWidget(btn_players)
+        nav.addWidget(btn_matches)
 
         # Assemble
         root.addLayout(head)
@@ -207,76 +269,140 @@ class DashboardWindow(QWidget):
         layout = QVBoxLayout()
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-    
-        # Obtener datos de la API de StatsBomb de forma segura
-        try:
-            competitions = get_competitions()
-            num_ligas = len(competitions) if competitions else 0
-        except Exception as e:
-            print(f"Error al obtener competencias: {e}")
-            num_ligas = 0  # Valor por defecto en caso de error
-            competitions = []
 
-        # Logo en overlay (no desplaza el carrusel)
-        self._setup_logo_overlay(parent_widget=page,
+        # Fila superior: botones por continente (carga diferida)
+        QTimer.singleShot(0, lambda: self._load_continents_bar_async(layout))
+        
+        # Logo en overlay (carga diferida) - más pequeño y más arriba
+        QTimer.singleShot(0, lambda: self._setup_logo_overlay(parent_widget=page,
                                  img_path="assets/images/Generated Image October 24, 2025 - 3_23PM.png",
-                                 height=220,
-                                 top_margin=0)
+                                 height=160,
+                                 top_margin=0))
 
-        # Carrusel inmediato con los datos ya obtenidos (y refresco asíncrono luego)
+        # Carrusel con placeholder ultra-rápido (pegado al borde superior)
         self.carousel_box = QVBoxLayout()
-        self.carousel_box.setContentsMargins(0, 0, 0, 0)
+        self.carousel_box.setContentsMargins(0, -16, 0, 0)
         self.carousel_box.setSpacing(0)
         layout.addLayout(self.carousel_box)
 
-        competitions_latest_now = self._latest_season_per_competition(competitions)
-        comps_now = self._filter_relevant_competitions(competitions_latest_now)
-        if comps_now:
-            self.carousel_box.addWidget(self.create_competitions_carousel(comps_now))
-        else:
-            self.carousel_holder = QWidget()
-            ph = QVBoxLayout(self.carousel_holder)
-            ph.setContentsMargins(0, 0, 0, 0)
-            ph.setSpacing(0)
-            ph_label = QLabel("Cargando competiciones…")
-            ph_label.setStyleSheet("color:#cfd5db; padding:8px;")
-            ph.addWidget(ph_label)
-            self.carousel_box.addWidget(self.carousel_holder)
+        # Placeholder ultra-rápido - solo texto
+        ph_label = QLabel("⚽ Cargando competiciones...")
+        ph_label.setStyleSheet("color:#cfd5db; padding:0px;")
+        ph_label.setAlignment(Qt.AlignCenter)
+        self.carousel_box.addWidget(ph_label)
 
-        # Refresco en segundo plano para asegurar datos recientes
-        self._load_competitions_async()
-        # Carga progresiva: expandir a 20 items tras 500 ms si hay más datos
-        def _progressive_expand():
-            comps = self._filter_relevant_competitions(competitions_latest_now)
-            if comps and len(comps) >= len(comps_now):
-                car = self.create_competitions_carousel(comps)
-                try:
-                    while self.carousel_box.count():
-                        it = self.carousel_box.takeAt(0)
-                        w = it.widget()
-                        if w is not None:
-                            w.setParent(None)
-                except Exception:
-                    pass
-                self.carousel_box.addWidget(car)
-        QTimer.singleShot(500, _progressive_expand)
-        layout.addSpacing(8)
+        # Cargar datos inmediatamente después de mostrar la UI
+        QTimer.singleShot(1, self._load_initial_data_async)
+        layout.addSpacing(0)
 
-        # Tarjetas estadísticas debajo
+        # Tarjetas estadísticas con valores por defecto (sin iconos pesados)
         stats_layout = QHBoxLayout()
         stats_layout.setSpacing(20)
         stats_layout.setAlignment(Qt.AlignCenter)
-        card1 = self.create_stat_card("fa5s.users", "Jugadores", 8)
-        card2 = self.create_stat_card("fa5s.trophy", "Ligas", num_ligas)
-        card3 = self.create_stat_card("fa5s.futbol", "Goles recientes", 12)
+        card1 = self.create_stat_card_fast("👥", "Jugadores", 8)
+        card2 = self.create_stat_card_fast("🏆", "Ligas", 0)
+        card3 = self.create_stat_card_fast("⚽", "Goles", 12)
         stats_layout.addWidget(card1)
         stats_layout.addWidget(card2)
         stats_layout.addWidget(card3)
         layout.addLayout(stats_layout)
         layout.addStretch()
         
+        # Guardar referencia a la tarjeta de ligas para actualizarla
+        self.ligas_card = card2
+        
         page.setLayout(layout)
         return page
+
+    def _load_continents_bar_async(self, layout):
+        """Carga la barra de continentes de forma asíncrona."""
+        continents_bar = self._create_continents_bar()
+        layout.insertLayout(0, continents_bar)
+
+    def _create_continents_bar(self) -> QHBoxLayout:
+        bar = QHBoxLayout()
+        bar.setContentsMargins(16, 8, 16, 0)
+        bar.setSpacing(18)
+
+        # Definir 5 continentes (agrupando América en uno)
+        continents = [
+            ("África", "africa"),
+            ("América", "americas"),
+            ("Asia", "asia"),
+            ("Europa", "europe"),
+            ("Oceanía", "oceania"),
+        ]
+
+        for label, key in continents:
+            btn = QPushButton(label)
+            btn.setProperty("continent", True)
+            btn.setCursor(Qt.PointingHandCursor)
+            # Tipografía: mayúsculas y espaciado tipo CSS
+            f = QFont("Arial")
+            f.setCapitalization(QFont.AllUppercase)
+            try:
+                f.setLetterSpacing(QFont.AbsoluteSpacing, 3)
+            except Exception:
+                pass
+            f.setPointSizeF(12.0)
+            btn.setFont(f)
+            # Estilo aproximado al CSS: color base semitransparente, hover verde con glow
+            btn.setStyleSheet(
+                """
+                QPushButton[continent="true"] {
+                    background-color: transparent;
+                    border: none;
+                    padding: 4px 6px;
+                    color: rgba(255,255,255,0.6);
+                }
+                QPushButton[continent="true"]:hover {
+                    color: #37FF8B;
+                }
+                QPushButton[continent="true"]:pressed {
+                    color: #2ad676;
+                }
+                """
+            )
+            # Glow verde al hover (sombra difusa sin desplazamiento)
+            try:
+                glow = QGraphicsDropShadowEffect(self)
+                glow.setOffset(0, 0)
+                glow.setBlurRadius(0)
+                glow.setColor(QColor("#37FF8B"))
+                btn.setGraphicsEffect(glow)
+
+                def _enter_event(e, eff=glow):
+                    try:
+                        eff.setBlurRadius(28)
+                    except Exception:
+                        pass
+                    return QPushButton.enterEvent(btn, e)
+
+                def _leave_event(e, eff=glow):
+                    try:
+                        eff.setBlurRadius(0)
+                    except Exception:
+                        pass
+                    return QPushButton.leaveEvent(btn, e)
+
+                btn.enterEvent = _enter_event
+                btn.leaveEvent = _leave_event
+            except Exception:
+                pass
+
+            # Placeholder: acciones al hacer clic (filtrar carrusel en el futuro)
+            btn.clicked.connect(lambda _=False, k=key: self._on_continent_clicked(k))
+            bar.addWidget(btn)
+
+        bar.addStretch()
+        return bar
+
+    def _on_continent_clicked(self, key: str):
+        # En el futuro: filtrar competiciones por continente. Por ahora, solo feedback minimalista.
+        try:
+            QMessageBox.information(self, "Continente", f"Seleccionaste: {key}")
+        except Exception:
+            pass
 
     def create_players_page(self):
         page = QWidget()
@@ -339,6 +465,34 @@ class DashboardWindow(QWidget):
         card.setLayout(layout)
         return card
 
+    def create_stat_card_fast(self, icon_text, title, value):
+        """Crea una tarjeta estadística rápida usando emojis en lugar de iconos pesados."""
+        card = QFrame()
+        card.setFixedSize(240, 120)
+        card.setProperty("glass", True)
+
+        layout = QVBoxLayout()
+        layout.setAlignment(Qt.AlignCenter)
+
+        icon_label = QLabel(icon_text)
+        icon_label.setStyleSheet("font-size: 24px;")
+        icon_label.setAlignment(Qt.AlignCenter)
+
+        title_label = QLabel(title)
+        title_label.setStyleSheet("font-size: 12px; color: #d1d5db;")
+        title_label.setAlignment(Qt.AlignCenter)
+
+        value_label = QLabel(str(value))
+        value_label.setStyleSheet("font-size: 22px; font-weight: 700;")
+        value_label.setAlignment(Qt.AlignCenter)
+
+        layout.addWidget(icon_label)
+        layout.addWidget(value_label)
+        layout.addWidget(title_label)
+
+        card.setLayout(layout)
+        return card
+
     def create_grouped_by_country(self, competitions: list):
         # Agrupa competiciones por país y pinta secciones, cada sección es una fila horizontal scrolleable
         from collections import defaultdict
@@ -368,7 +522,7 @@ class DashboardWindow(QWidget):
             vp = QWidget()
             h = QHBoxLayout()
             h.setContentsMargins(0, 0, 0, 0)
-            h.setSpacing(2)
+            h.setSpacing(6)
             for comp in groups[country]:
                 h.addWidget(self.create_competition_card(comp))
             h.addStretch()
@@ -382,8 +536,24 @@ class DashboardWindow(QWidget):
     # ---------- Fondo con imagen + blur + overlay de color ----------
     def _init_background(self):
         self.setAutoFillBackground(True)
-        self.bg_pixmap = QPixmap("assets/images/22432.jpg")
-        self._update_background()
+        # Cargar imagen con múltiples rutas de fallback
+        self.bg_pixmap = QPixmap()
+        for path in ("assets/images/22432.jpg", "assets/backgrounds/stadium.jpg", "assets/images/stadium.jpg"):
+            try:
+                pm = QPixmap(path)
+                if not pm.isNull():
+                    self.bg_pixmap = pm
+                    break
+            except Exception:
+                pass
+        # Arranque instantáneo: fondo sólido para evitar bloqueos iniciales
+        try:
+            self._set_solid_background(QColor(10, 12, 16))
+        except Exception:
+            pass
+        # Pintado diferido del fondo: primero rápido (baja resolución), luego alta calidad
+        QTimer.singleShot(get_config("background", "fast_load_delay", 0), self._update_background_fast)
+        QTimer.singleShot(get_config("background", "quality_load_delay", 100), self._update_background)
 
     def _update_background(self):
         if not getattr(self, 'bg_pixmap', QPixmap()).isNull():
@@ -418,6 +588,51 @@ class DashboardWindow(QWidget):
                 pal = self.palette()
                 pal.setBrush(QPalette.Window, QBrush(self._bg_cache_pixmap))
                 self.setPalette(pal)
+
+    def _update_background_fast(self):
+        # Versión rápida: reduce resolución antes del blur y reescala, para liberar el arranque
+        if not getattr(self, 'bg_pixmap', QPixmap()).isNull():
+            wnd = self.size()
+            if wnd.width() <= 0 or wnd.height() <= 0:
+                return
+            # Escalado previo a menor tamaño para reducir costo del blur
+            target = QSize(max(1, wnd.width() // 3), max(1, wnd.height() // 3))
+            scaled_small = self.bg_pixmap.scaled(target, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            blurred_small = self._blur_pixmap(scaled_small, max(2, self.blur_radius // 2))
+            # Reescalar al tamaño de ventana
+            blurred = blurred_small.scaled(wnd, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            canvas = QPixmap(wnd)
+            canvas.fill(Qt.black)
+            p = QPainter(canvas)
+            x = (wnd.width() - blurred.width()) // 2
+            y = (wnd.height() - blurred.height()) // 2
+            p.drawPixmap(x, y, blurred)
+            # Overlay más ligero para versión rápida
+            grad_overlay = QImage(wnd, QImage.Format_ARGB32_Premultiplied)
+            grad_overlay.fill(Qt.transparent)
+            p2 = QPainter(grad_overlay)
+            from PySide6.QtGui import QLinearGradient
+            g = QLinearGradient(0, 0, wnd.width(), wnd.height())
+            g.setColorAt(0.0, QColor(29, 111, 242, 50))
+            g.setColorAt(1.0, QColor(155, 81, 224, 35))
+            p2.fillRect(0, 0, wnd.width(), wnd.height(), g)
+            p2.end()
+            p.drawImage(0, 0, grad_overlay)
+            p.end()
+            pal = self.palette()
+            pal.setBrush(QPalette.Window, QBrush(canvas))
+            self.setPalette(pal)
+
+    def _set_solid_background(self, color: QColor):
+        # Fija un color sólido como fondo inmediato (cero coste de blur)
+        canvas = QPixmap(max(1, self.width()), max(1, self.height()))
+        try:
+            canvas.fill(color)
+        except Exception:
+            canvas.fill(Qt.black)
+        pal = self.palette()
+        pal.setBrush(QPalette.Window, QBrush(canvas))
+        self.setPalette(pal)
 
     def _blur_pixmap(self, pix: QPixmap, radius: int) -> QPixmap:
         img = QImage(pix.size(), QImage.Format_ARGB32_Premultiplied)
@@ -567,7 +782,7 @@ class DashboardWindow(QWidget):
     def create_competitions_carousel(self, competitions):
         container = QWidget()
         v = QVBoxLayout()
-        v.setContentsMargins(0, 0, 0, 0)
+        v.setContentsMargins(0, -4, 0, 0)
         v.setSpacing(0)
 
         # Sin botones de navegación para un look más limpio
@@ -579,14 +794,17 @@ class DashboardWindow(QWidget):
         viewport = QWidget()
         h = QHBoxLayout()
         h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(2)
+        h.setSpacing(6)
 
-        # Repetir elementos para que el carrusel se sienta lleno y animado
+        # Repetir elementos para que el carrusel se sienta lleno y animado (optimizado)
         base = list(competitions or [])
         items = []
         if base:
-            target_len = max(24, len(base) * 3)
-            while len(items) < min(96, target_len):
+            # Usar configuraciones para mejor rendimiento
+            max_items = get_config("carousel", "max_items", 48)
+            repetition_factor = get_config("carousel", "repetition_factor", 2)
+            target_len = max(12, len(base) * repetition_factor)
+            while len(items) < min(max_items, target_len):
                 items.extend(base)
         for comp in items:
             h.addWidget(self.create_competition_card(comp))
@@ -599,21 +817,19 @@ class DashboardWindow(QWidget):
 
         # Auto-scroll infinito con QTimer
         timer = QTimer(scroll)
-        timer.setInterval(35)  # un poco más lento
+        timer.setInterval(get_config("carousel", "scroll_interval", 50))
 
         def tick():
             bar = scroll.horizontalScrollBar()
             if bar.maximum() <= 0:
                 return
-            val = bar.value() + 1  # píxeles por tick (más lento)
+            val = bar.value() + 1
             if val >= bar.maximum():
                 bar.setValue(0)
             else:
                 bar.setValue(val)
-
         timer.timeout.connect(tick)
         timer.start()
-        # Guardar referencias para poder pausar/reanudar desde eventos de ventana
         self.carousel_timer = timer
         self.carousel_scroll = scroll
 
@@ -630,6 +846,64 @@ class DashboardWindow(QWidget):
         scroll.leaveEvent = _leave
 
         # v.addLayout(controls)  # Eliminado
+        v.addWidget(scroll)
+        container.setLayout(v)
+        return container
+
+    def create_competitions_carousel_fast(self, competitions):
+        """Crea un carrusel rápido con menos elementos y sin efectos pesados."""
+        container = QWidget()
+        v = QVBoxLayout()
+        v.setContentsMargins(0, -4, 0, 0)
+        v.setSpacing(0)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        viewport = QWidget()
+        h = QHBoxLayout()
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(6)
+
+        # Solo elementos básicos sin repetición para velocidad
+        for comp in competitions:
+            h.addWidget(self.create_competition_card_fast(comp))
+        h.addStretch()
+
+        viewport.setLayout(h)
+        scroll.setWidget(viewport)
+
+        # Auto-scroll más lento para mejor rendimiento
+        timer = QTimer(scroll)
+        timer.setInterval(80)  # Más lento
+
+        def tick():
+            bar = scroll.horizontalScrollBar()
+            if bar.maximum() <= 0:
+                return
+            val = bar.value() + 1
+            if val >= bar.maximum():
+                bar.setValue(0)
+            else:
+                bar.setValue(val)
+        timer.timeout.connect(tick)
+        timer.start()
+        self.carousel_timer = timer
+        self.carousel_scroll = scroll
+
+        # Pausa al pasar el mouse
+        def _enter(e):
+            timer.stop()
+            return QScrollArea.enterEvent(scroll, e)
+
+        def _leave(e):
+            timer.start()
+            return QScrollArea.leaveEvent(scroll, e)
+
+        scroll.enterEvent = _enter
+        scroll.leaveEvent = _leave
+
         v.addWidget(scroll)
         container.setLayout(v)
         return container
@@ -689,37 +963,38 @@ class DashboardWindow(QWidget):
         season_id = comp.get("season_id")
 
         card = QFrame()
-        card.setFixedSize(108, 140)
+        card.setFixedSize(90, 120)
         card.setProperty("glass", True)
         outer = QVBoxLayout()
-        outer.setContentsMargins(6, 6, 6, 6)
-        outer.setSpacing(4)
+        outer.setContentsMargins(4, 4, 4, 4)
+        outer.setSpacing(3)
 
         cover = QLabel()
-        cover.setFixedSize(112, 64)
+        cover.setFixedSize(82, 50)
         cover.setAlignment(Qt.AlignCenter)
-        cover.setStyleSheet("border: none; border-radius: 8px; background-color: rgba(0,0,0,0);")
+        cover.setStyleSheet("border: none; border-radius: 6px; background-color: rgba(0,0,0,0);")
+        
         # Mostrar placeholder inmediato
         try:
             ph = QPixmap("assets/images/22432.jpg")
             if not ph.isNull():
-                cover.setPixmap(self._fit_pixmap_to_box(ph, QSize(112, 64), margin=4))
+                cover.setPixmap(self._fit_pixmap_to_box(ph, QSize(82, 50), margin=3))
                 cover.setScaledContents(False)
         except Exception:
             pass
-        key = (name, 112, 64)
+        key = (name, 82, 50)
         pix = self._image_cache.get(key)
         if pix is None or pix.isNull():
-            pix = self._get_competition_pixmap(name, QSize(112, 64))
+            pix = self._get_competition_pixmap(name, QSize(82, 50))
         if not pix.isNull():
             cover.setPixmap(pix)
             cover.setScaledContents(False)
         outer.addWidget(cover)
 
         title = QLabel(name)
-        title.setStyleSheet("font-size: 11px; font-weight: 700;")
+        title.setStyleSheet("font-size: 10px; font-weight: 700;")
         subtitle = QLabel(f"{country}\n{season}")
-        subtitle.setStyleSheet("color: #9ca3af; font-size: 10px;")
+        subtitle.setStyleSheet("color: #9ca3af; font-size: 9px;")
 
         outer.addWidget(title)
         outer.addWidget(subtitle)
@@ -738,6 +1013,49 @@ class DashboardWindow(QWidget):
             card.setToolTip(f"{name} — {country} {season}")
             card.setCursor(QCursor(Qt.PointingHandCursor))
         
+
+        card.setLayout(outer)
+        return card
+
+    def create_competition_card_fast(self, comp):
+        """Crea una tarjeta de competición rápida sin imágenes pesadas."""
+        name = comp.get("competition_name", "")
+        country = comp.get("country_name", "")
+        season = comp.get("season_name", "")
+        comp_id = comp.get("competition_id")
+        season_id = comp.get("season_id")
+
+        card = QFrame()
+        card.setFixedSize(90, 120)
+        card.setProperty("glass", True)
+        outer = QVBoxLayout()
+        outer.setContentsMargins(4, 4, 4, 4)
+        outer.setSpacing(3)
+
+        # Solo texto - sin imágenes para velocidad
+        cover = QLabel("⚽")
+        cover.setFixedSize(82, 50)
+        cover.setAlignment(Qt.AlignCenter)
+        cover.setStyleSheet("font-size: 28px; color: #9ca3af;")
+        outer.addWidget(cover)
+
+        title = QLabel(name)
+        title.setStyleSheet("font-size: 10px; font-weight: 700;")
+        subtitle = QLabel(f"{country}\n{season}")
+        subtitle.setStyleSheet("color: #9ca3af; font-size: 9px;")
+
+        outer.addWidget(title)
+        outer.addWidget(subtitle)
+        outer.addStretch()
+
+        # Hacer la tarjeta completa clickeable
+        if comp_id is not None and season_id is not None:
+            def open_matches(_=None, cid=comp_id, sid=season_id, title=name):
+                self._show_matches_page(cid, sid, title)
+            card.mousePressEvent = lambda e: open_matches()
+            card.setToolTip(f"{name} — {country} {season}")
+            from PySide6.QtGui import QCursor
+            card.setCursor(QCursor(Qt.PointingHandCursor))
 
         card.setLayout(outer)
         return card
@@ -762,53 +1080,107 @@ class DashboardWindow(QWidget):
 
         lst = QListWidget()
         v.addWidget(lst)
-
-        matches = get_matches(competition_id, season_id)
-        if not matches:
-            lst.addItem("Sin datos disponibles")
-        else:
-            from PySide6.QtWidgets import QListWidgetItem
-            # Ordenar por fecha descendente y limitar a 30 más recientes
-            def parse_date(m):
-                from datetime import datetime
-                d = m.get("match_date") or ""
+        # Cargar fixtures por liga desde Sportmonks
+        lst.addItem("Cargando partidos (Sportmonks)…")
+        def _finish(payload, err):
+            lst.clear()
+            # Si venimos de una tarjeta estática (IDs 10000+), usar fixtures generales
+            is_static = isinstance(competition_id, int) and competition_id >= 10000
+            if is_static:
+                from sportmonks_api import get_fixtures_any
                 try:
-                    return datetime.fromisoformat(d)
+                    payload = get_fixtures_any()
+                except Exception as e:
+                    lst.addItem(f"Sin datos disponibles ({e})")
+                    return
+            if err is not None or not isinstance(payload, dict):
+                lst.addItem("Sin datos disponibles")
+                return
+            fixtures = payload.get("data") or []
+            from PySide6.QtWidgets import QListWidgetItem
+            from datetime import datetime
+            def parse_dt(s):
+                try:
+                    return datetime.fromisoformat((s or "").replace("Z",""))
                 except Exception:
                     return datetime.min
-            matches_sorted = sorted(matches, key=parse_date, reverse=True)[:30]
-            for m in matches_sorted:
-                home = m.get("home_team", {}).get("home_team_name", "")
-                away = m.get("away_team", {}).get("away_team_name", "")
-                date = m.get("match_date", "")
-                item_text = f"{date} — {home} vs {away}"
-                it = QListWidgetItem(item_text)
-                it.setData(Qt.UserRole, m)
+            # En tarjetas estáticas, hacer un filtro por nombre aproximado
+            items = fixtures
+            if is_static and title:
+                t = title.lower()
+                filt = []
+                for f in fixtures:
+                    lg = f.get("league") or {}
+                    lname = (lg.get("name") if isinstance(lg, dict) else "") or ""
+                    if lname and t in lname.lower():
+                        filt.append(f)
+                if filt:
+                    items = filt
+            items_sorted = sorted(items, key=lambda x: parse_dt(x.get("starting_at")), reverse=True)[:30]
+            if not items_sorted:
+                lst.addItem("Sin datos disponibles")
+                return
+            for f in items_sorted:
+                name = f.get("name") or ""
+                start = f.get("starting_at") or ""
+                it = QListWidgetItem(f"{start} — {name}")
+                it.setData(Qt.UserRole, f)
                 lst.addItem(it)
+        # Si el ID es estático, no llames por liga; el finish hará get_fixtures_any
+        job = _ApiRunnable(get_league_fixtures, competition_id) if not (isinstance(competition_id, int) and competition_id >= 10000) else _ApiRunnable(lambda: {"data": []})
+        job.signals.finished.connect(_finish)
+        self.threadpool.start(job)
 
-        lst.itemClicked.connect(lambda it: self._show_match_detail_page(it.data(Qt.UserRole)))
+        lst.itemClicked.connect(self._on_match_item_clicked)
         self.matches_page = w
         self.stack_layout.insertWidget(3, self.matches_page)
         self.stack_layout.setCurrentWidget(self.matches_page)
 
+    def _on_match_item_clicked(self, it):
+        try:
+            m = it.data(Qt.UserRole)
+        except Exception:
+            return
+        if not isinstance(m, dict):
+            return
+        self._show_match_detail_page(m)
+
     def _show_match_detail_page(self, match: dict):
         from PySide6.QtWidgets import QVBoxLayout, QLabel, QPushButton, QHBoxLayout, QListWidget, QCheckBox
+        if not isinstance(match, dict):
+            return
         w = QWidget()
         v = QVBoxLayout(w)
         v.setContentsMargins(16, 16, 16, 16)
         v.setSpacing(12)
-        home = match.get("home_team", {}).get("home_team_name", "")
-        away = match.get("away_team", {}).get("away_team_name", "")
-        date = match.get("match_date", "")
-        hscore = match.get("home_score", "-")
-        ascore = match.get("away_score", "-")
-        match_id = match.get("match_id")
+        # Detectar si es un objeto de StatsBomb (tiene match_id) o de Sportmonks (fixtures)
+        is_statsbomb = "match_id" in match
+        if is_statsbomb:
+            home = match.get("home_team", {}).get("home_team_name", "")
+            away = match.get("away_team", {}).get("away_team_name", "")
+            date = match.get("match_date", "")
+            hscore = match.get("home_score", "-")
+            ascore = match.get("away_score", "-")
+            match_id = match.get("match_id")
+        else:
+            # Sportmonks
+            name = match.get("name") or "Partido"
+            date = match.get("starting_at", "")
+            home = ""
+            away = ""
+            hscore = "-"
+            ascore = "-"
+            match_id = None
 
         # Header con volver
         hdr = QHBoxLayout()
         btn_back = QPushButton("← Volver")
         btn_back.clicked.connect(lambda: self.stack_layout.setCurrentWidget(self.matches_page))
-        title = QLabel(f"{home} {hscore} - {ascore} {away}")
+        if is_statsbomb:
+            title_text = f"{home} {hscore} - {ascore} {away}"
+        else:
+            title_text = name
+        title = QLabel(title_text)
         title.setStyleSheet("font-size:18px; font-weight:800;")
         hdr.addWidget(btn_back)
         hdr.addStretch()
@@ -817,13 +1189,20 @@ class DashboardWindow(QWidget):
         v.addLayout(hdr)
 
         v.addWidget(QLabel(f"Fecha: {date}"))
-        v.addWidget(QLabel(f"{home} vs {away}"))
-        v.addWidget(QLabel(f"Marcador: {hscore} - {ascore}"))
+        if is_statsbomb:
+            v.addWidget(QLabel(f"{home} vs {away}"))
+            v.addWidget(QLabel(f"Marcador: {hscore} - {ascore}"))
+        else:
+            # Información básica para Sportmonks (sin eventos)
+            lg = match.get("league") or {}
+            lg_name = lg.get("name") if isinstance(lg, dict) else ""
+            if lg_name:
+                v.addWidget(QLabel(f"Competición: {lg_name}"))
 
-        # Eventos + filtros
+        # Eventos + filtros (deshabilitado en modo Sportmonks-only)
         lst = QListWidget()
         v.addWidget(lst)
-        self._events_cache = get_events(match_id) if match_id is not None else []
+        self._events_cache = []
 
         filters = QHBoxLayout()
         chk_goals = QCheckBox("Goles"); chk_goals.setChecked(True)
@@ -863,17 +1242,25 @@ class DashboardWindow(QWidget):
                     extra = f"entra {repl}"
                 lst.addItem(f"{minute:02d}:{sec:02d} {team} — {player} — {t} {extra}")
 
-        chk_goals.stateChanged.connect(apply_filters)
-        chk_cards.stateChanged.connect(apply_filters)
-        chk_subs.stateChanged.connect(apply_filters)
-        apply_filters()
+        if is_statsbomb:
+            chk_goals.stateChanged.connect(apply_filters)
+            chk_cards.stateChanged.connect(apply_filters)
+            chk_subs.stateChanged.connect(apply_filters)
+            apply_filters()
+        else:
+            # Si es Sportmonks, no hay eventos; mostrar mensaje
+            lst.addItem("Eventos no disponibles para esta fuente de datos")
 
         # Acciones
         actions = QHBoxLayout()
-        btn_open_json = QPushButton("Abrir JSON de eventos")
-        if match_id is not None:
+        btn_open_json = QPushButton("Abrir JSON")
+        if is_statsbomb and match_id is not None:
             events_url = f"https://raw.githubusercontent.com/statsbomb/open-data/master/data/events/{match_id}.json"
             btn_open_json.clicked.connect(lambda _, u=events_url: QDesktopServices.openUrl(QUrl(u)))
+        else:
+            # Mostrar el JSON del objeto Sportmonks
+            import json as _json
+            btn_open_json.clicked.connect(lambda _, payload=match: self._open_temp_json(_json.dumps(payload, ensure_ascii=False, indent=2)))
         actions.addWidget(btn_open_json)
         actions.addStretch()
         v.addLayout(actions)
@@ -1062,34 +1449,241 @@ class DashboardWindow(QWidget):
         return canvas
 
     # ----- Async helpers -----
+    def _build_competitions_from_fixtures(self, fixtures: list) -> list:
+        """Construye una lista de competiciones únicas a partir de los fixtures de Sportmonks."""
+        if not fixtures:
+            return []
+        
+        competitions = {}
+        for fixture in fixtures:
+            league = fixture.get("league", {})
+            if not isinstance(league, dict):
+                continue
+                
+            league_id = league.get("id")
+            league_name = league.get("name", "Competición desconocida")
+            country = league.get("country", {})
+            country_name = country.get("name", "Internacional") if isinstance(country, dict) else "Internacional"
+            
+            if league_id and league_id not in competitions:
+                competitions[league_id] = {
+                    "competition_id": league_id,
+                    "season_id": 0,  # Sportmonks no siempre incluye season_id en fixtures
+                    "competition_name": league_name,
+                    "country_name": country_name,
+                    "season_name": "2024/2025"  # Valor por defecto
+                }
+        
+        return list(competitions.values())
+
+    def _load_initial_data_async(self):
+        """Carga los datos iniciales desde Sportmonks (fixtures del equipo) para poblar el carrusel."""
+        # Failsafe: marcar que aún no se ha reemplazado el placeholder
+        self._carousel_loaded = False
+        def _finish(payload, err):
+            try:
+                comps = []
+                if err is None and isinstance(payload, dict):
+                    fixtures = payload.get("data") or []
+                    comps = self._build_competitions_from_fixtures(fixtures)
+                # Fallback si no hay comps del equipo
+                if not comps:
+                    from sportmonks_api import get_fixtures_any, test_api_connection
+                    try:
+                        # Primero probar la conexión
+                        test_result = test_api_connection()
+                        if not test_result["success"]:
+                            raise Exception(test_result["message"])
+                        any_payload = get_fixtures_any()
+                        fixtures = any_payload.get("data") or []
+                        comps = self._build_competitions_from_fixtures(fixtures)
+                    except Exception as e:
+                        comps = []
+                        # Mostrar error específico de conexión
+                        error_msg = str(e)
+                        if "autenticación" in error_msg.lower() or "token" in error_msg.lower():
+                            error_msg = "Error de autenticación: Configura tu token de Sportmonks en api_config.txt"
+                        elif "api" in error_msg.lower():
+                            error_msg = "Error de API: Verifica tu conexión a internet y el token de Sportmonks"
+                        else:
+                            error_msg = f"Error: {error_msg}"
+                        
+                        msg = QLabel(f"⚠️ {error_msg}\n\nPara obtener un token gratuito:\n1. Ve a https://www.sportmonks.com/football-api\n2. Regístrate y obtén tu token\n3. Configúralo en api_config.txt")
+                        msg.setStyleSheet("color:#fbbf24; padding:16px; font-size:12px;")
+                        msg.setWordWrap(True)
+                        try:
+                            while self.carousel_box.count():
+                                it = self.carousel_box.takeAt(0)
+                                w = it.widget()
+                                if w is not None:
+                                    w.setParent(None)
+                        except Exception:
+                            pass
+                        self.carousel_box.addWidget(msg)
+                        self._carousel_loaded = True
+                        return
+                
+                # Actualizar tarjeta de ligas
+                if hasattr(self, 'ligas_card'):
+                    for child in self.ligas_card.findChildren(QLabel):
+                        try:
+                            # encontrar el QLabel numérico de la tarjeta y actualizarlo
+                            int(child.text())
+                            child.setText(str(len(comps)))
+                            break
+                        except Exception:
+                            continue
+                # Carrusel mínimo (con imágenes)
+                if comps:
+                    carousel = self.create_competitions_carousel(comps[:12])
+                    try:
+                        while self.carousel_box.count():
+                            it = self.carousel_box.takeAt(0)
+                            w = it.widget()
+                            if w is not None:
+                                w.setParent(None)
+                    except Exception:
+                        pass
+                    self.carousel_box.addWidget(carousel)
+                    self._carousel_loaded = True
+                else:
+                    detail = ""
+                    if err is not None:
+                        detail = str(err)
+                    msg = QLabel("No se encontraron competiciones para mostrar. Verifica el team_id o el plan de la API." + (f"\nDetalle: {detail[:180]}" if detail else ""))
+                    msg.setStyleSheet("color:#cfd5db; padding:16px;")
+                    try:
+                        while self.carousel_box.count():
+                            it = self.carousel_box.takeAt(0)
+                            w = it.widget()
+                            if w is not None:
+                                w.setParent(None)
+                    except Exception:
+                        pass
+                    self.carousel_box.addWidget(msg)
+                    self._carousel_loaded = True
+            finally:
+                QTimer.singleShot(200, self._load_full_carousel_async)
+        # Failsafe: si en 5s no se reemplaza el placeholder, mostrar contenido estático
+        def _ensure():
+            if not getattr(self, '_carousel_loaded', False):
+                try:
+                    while self.carousel_box.count():
+                        it = self.carousel_box.takeAt(0)
+                        w = it.widget()
+                        if w is not None:
+                            w.setParent(None)
+                except Exception:
+                    pass
+                # Contenido estático mínimo para no dejar vacío
+                comps_static = [
+                    {"competition_id": 10001, "season_id": 0, "competition_name": "Premier League", "country_name": "England", "season_name": ""},
+                    {"competition_id": 10002, "season_id": 0, "competition_name": "LaLiga", "country_name": "Spain", "season_name": ""},
+                    {"competition_id": 10003, "season_id": 0, "competition_name": "Serie A", "country_name": "Italy", "season_name": ""},
+                    {"competition_id": 10004, "season_id": 0, "competition_name": "Bundesliga", "country_name": "Germany", "season_name": ""},
+                    {"competition_id": 10005, "season_id": 0, "competition_name": "Ligue 1", "country_name": "France", "season_name": ""},
+                    {"competition_id": 10006, "season_id": 0, "competition_name": "UEFA Champions League", "country_name": "Europe", "season_name": ""},
+                ]
+                carousel = self.create_competitions_carousel(comps_static)
+                self.carousel_box.addWidget(carousel)
+                # Actualizar tarjeta de ligas si existe
+                if hasattr(self, 'ligas_card'):
+                    for child in self.ligas_card.findChildren(QLabel):
+                        try:
+                            int(child.text()); child.setText(str(len(comps_static))); break
+                        except Exception:
+                            continue
+                self._carousel_loaded = True
+        QTimer.singleShot(5000, _ensure)
+        # Usar fixtures generales para asegurar datos, independiente del team_id
+        from sportmonks_api import get_fixtures_any
+        job = _ApiRunnable(get_fixtures_any)
+        job.signals.finished.connect(_finish)
+        self.threadpool.start(job)
+
+    def _load_full_carousel_async(self):
+        """Carga el carrusel completo usando fixtures de Sportmonks (agrupados por liga)."""
+        def _finish(payload, err):
+            if err is not None or not isinstance(payload, dict):
+                return
+            fixtures = payload.get("data") or []
+            comps = self._build_competitions_from_fixtures(fixtures)
+            if not comps:
+                from sportmonks_api import get_fixtures_any
+                try:
+                    any_payload = get_fixtures_any()
+                    fixtures = any_payload.get("data") or []
+                    comps = self._build_competitions_from_fixtures(fixtures)
+                except Exception:
+                    comps = []
+            if not comps:
+                # Mostrar mensaje si no hay datos
+                try:
+                    while self.carousel_box.count():
+                        it = self.carousel_box.takeAt(0)
+                        w = it.widget()
+                        if w is not None:
+                            w.setParent(None)
+                except Exception:
+                    pass
+                msg = QLabel("No hay datos de competiciones disponibles ahora mismo.")
+                msg.setStyleSheet("color:#cfd5db; padding:16px;")
+                self.carousel_box.addWidget(msg)
+                return
+            carousel = self.create_competitions_carousel(comps)
+            try:
+                while self.carousel_box.count():
+                    it = self.carousel_box.takeAt(0)
+                    w = it.widget()
+                    if w is not None:
+                        w.setParent(None)
+            except Exception:
+                pass
+            self.carousel_box.addWidget(carousel)
+        job = _ApiRunnable(get_team_fixtures, self.team_id)
+        job.signals.finished.connect(_finish)
+        self.threadpool.start(job)
+    
+    def _load_external_data_async(self):
+        """Carga datos externos después de mostrar la UI inicial."""
+        # En modo Sportmonks-only no hay cargas externas adicionales aquí
+        return
+
     def _load_competitions_async(self):
         class _Signals(QObject):
             result = Signal(object)
         # Mantener referencia viva al objeto de señales
         self._comp_sig = _Signals()
         def _on_result(data):
-            self._on_competitions_loaded(data)
+            # Obsoleto con Sportmonks; no hacer nada
+            pass
         self._comp_sig.result.connect(_on_result)
 
         class _Job(QRunnable):
             def run(self_nonlocal):
-                try:
-                    comps = get_competitions()
-                except Exception:
-                    comps = []
-                # Emitir usando la referencia guardada
+                # Ya no usamos StatsBomb; emitir lista vacía
                 if hasattr(self, '_comp_sig') and self._comp_sig is not None:
-                    self._comp_sig.result.emit(comps)
+                    self._comp_sig.result.emit([])
         self.threadpool.start(_Job())
 
     def _on_competitions_loaded(self, competitions):
-        # Limpiar caché de imágenes para que actualicen los escudos
-        self._image_cache = {}
-        competitions_latest = self._latest_season_per_competition(competitions)
-        # Usar todas las competiciones recientes (desde 2020)
-        competitions_relevant = self._filter_relevant_competitions(competitions_latest)
-        carousel = self.create_competitions_carousel(competitions_relevant)
-        # Reemplazar cualquier widget previo en el contenedor del carrusel
+        # Método mantenido por compatibilidad; ya no se usa.
+        return
+
+    # ----- Cargar competiciones desde Sportmonks (a partir de fixtures del equipo) -----
+    def _load_competitions_from_sportmonks_async(self):
+        job = _ApiRunnable(get_team_fixtures, self.team_id)
+        job.signals.finished.connect(self._on_smonks_fixtures_loaded)
+        self.threadpool.start(job)
+
+    def _on_smonks_fixtures_loaded(self, payload, err):
+        if err is not None or not isinstance(payload, dict):
+            return
+        fixtures = payload.get("data") or []
+        comps = self._build_competitions_from_fixtures(fixtures)
+        if not comps:
+            return
+        car = self.create_competitions_carousel(comps)
         try:
             while self.carousel_box.count():
                 it = self.carousel_box.takeAt(0)
@@ -1098,7 +1692,28 @@ class DashboardWindow(QWidget):
                     w.setParent(None)
         except Exception:
             pass
-        self.carousel_box.addWidget(carousel)
+        self.carousel_box.addWidget(car)
+
+    def _load_competition_image_async(self, name: str, size: QSize, cache_key, target_label: QLabel):
+        """Carga la imagen de una competición de forma asíncrona."""
+        class _Signals(QObject):
+            result = Signal(QPixmap)
+        sig = _Signals()
+        
+        def _on_result(pix: QPixmap):
+            if not pix.isNull():
+                self._image_cache[cache_key] = pix
+                target_label.setPixmap(pix)
+                target_label.setScaledContents(False)
+        
+        sig.result.connect(_on_result)
+
+        class _Job(QRunnable):
+            def run(self_nonlocal):
+                pix = self._get_competition_pixmap(name, size)
+                sig.result.emit(pix)
+        
+        self.threadpool.start(_Job())
 
     def _load_image_async(self, path: str, size: QSize, cache_key, target_label: QLabel | None):
         class _Signals(QObject):
@@ -1171,6 +1786,79 @@ class DashboardWindow(QWidget):
             elif event.type() == QEvent.WindowDeactivate:
                 self.carousel_timer.stop()
         return super().eventFilter(obj, event)
+
+    def _open_matches_page(self):
+        self.stack_layout.setCurrentWidget(self.matches_page)
+        self._render_matches_loading()
+        self._load_matches_async()
+
+    def _render_matches_loading(self):
+        try:
+            while self.matches_layout.count():
+                it = self.matches_layout.takeAt(0)
+                w = it.widget()
+                if w is not None:
+                    w.setParent(None)
+        except Exception:
+            pass
+        lbl = QLabel("Cargando partidos…")
+        lbl.setStyleSheet("color:#cfd5db; padding:8px;")
+        self.matches_layout.addWidget(lbl)
+        self.matches_layout.addStretch()
+
+    def _load_matches_async(self):
+        job = _ApiRunnable(get_team_schedule_or_fixtures, self.team_id)
+        job.signals.finished.connect(self._on_matches_loaded)
+        self.threadpool.start(job)
+
+    def _on_matches_loaded(self, data, err):
+        if err is not None:
+            msg = QLabel(f"Error al cargar Sportmonks: {str(err)}")
+            try:
+                while self.matches_layout.count():
+                    it = self.matches_layout.takeAt(0)
+                    w = it.widget()
+                    if w is not None:
+                        w.setParent(None)
+            except Exception:
+                pass
+            self.matches_layout.addWidget(msg)
+            self.matches_layout.addStretch()
+            return
+        self._render_matches(data)
+
+    def _render_matches(self, payload):
+        try:
+            while self.matches_layout.count():
+                it = self.matches_layout.takeAt(0)
+                w = it.widget()
+                if w is not None:
+                    w.setParent(None)
+        except Exception:
+            pass
+        title = QLabel("Matches — Sportmonks (team 3468)")
+        title.setStyleSheet("font-size:16px; font-weight:700;")
+        self.matches_layout.addWidget(title)
+
+        from PySide6.QtWidgets import QScrollArea, QWidget, QVBoxLayout, QTextEdit
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        inner = QWidget()
+        iv = QVBoxLayout(inner)
+
+        te = QTextEdit()
+        te.setReadOnly(True)
+        try:
+            raw = json.dumps(payload, ensure_ascii=False, indent=2)
+        except Exception:
+            raw = str(payload)
+        if len(raw) > 12000:
+            raw = raw[:12000] + "\n…"
+        te.setPlainText(raw)
+        iv.addWidget(te)
+        scroll.setWidget(inner)
+        self.matches_layout.addWidget(scroll)
+        self.matches_layout.addStretch()
     def _action_logout(self):
         from login import LoginWindow
         self.close()
