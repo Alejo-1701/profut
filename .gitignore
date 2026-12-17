@@ -26,4 +26,10 @@ legacy/futbol.db
 # Prisma local DB (API)
 apps/api/prisma/*.db
 apps/api/prisma/*.db-journal
+
+# Local design exports (Stitch)
+mockups/
 *.db-journal
+
+# Local design exports (Stitch)
+mockups/

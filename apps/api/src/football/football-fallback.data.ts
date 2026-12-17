@@ -1,0 +1,357 @@
+import {
+  HeatmapLayer,
+  MatchDetail,
+  MatchListItem,
+  StandingRow,
+  StatsResponse,
+  TeamCard,
+} from './football.types';
+
+const TEAMS = {
+  rma: {
+    id: 1,
+    name: 'Real Madrid CF',
+    shortName: 'RMA',
+    crest: 'RMA',
+    color: '#93000B',
+  },
+  fcb: {
+    id: 2,
+    name: 'FC Barcelona',
+    shortName: 'FCB',
+    crest: 'FCB',
+    color: '#006A63',
+  },
+  atm: {
+    id: 3,
+    name: 'Atlético de Madrid',
+    shortName: 'ATM',
+    crest: 'ATM',
+    color: '#1B1C1A',
+  },
+  gir: {
+    id: 4,
+    name: 'Girona FC',
+    shortName: 'GIR',
+    crest: 'GIR',
+    color: '#B91C1C',
+  },
+  sev: {
+    id: 5,
+    name: 'Sevilla FC',
+    shortName: 'SEV',
+    crest: 'SEV',
+    color: '#8F6F6C',
+  },
+  vill: {
+    id: 6,
+    name: 'Villarreal CF',
+    shortName: 'VIL',
+    crest: 'VIL',
+    color: '#B45309',
+  },
+};
+
+const HEATMAP_LAYERS: HeatmapLayer[] = [
+  {
+    playerId: 101,
+    playerName: 'Vinícius Jr.',
+    teamId: 1,
+    teamName: 'Real Madrid CF',
+    position: 'Extremo izquierdo',
+    xg: 0.98,
+    summary: 'Dominio por carril izquierdo y área interior.',
+    zones: [
+      { zone: 'Defensivo', touches: 8, percent: 10 },
+      { zone: 'Medio', touches: 27, percent: 34 },
+      { zone: 'Ofensivo', touches: 45, percent: 56 },
+    ],
+    points: [
+      { x: 72, y: 28, intensity: 0.95 },
+      { x: 78, y: 42, intensity: 0.9 },
+      { x: 64, y: 48, intensity: 0.75 },
+      { x: 58, y: 62, intensity: 0.6 },
+      { x: 82, y: 55, intensity: 0.88 },
+      { x: 68, y: 35, intensity: 0.7 },
+    ],
+  },
+  {
+    playerId: 102,
+    playerName: 'Jude Bellingham',
+    teamId: 1,
+    teamName: 'Real Madrid CF',
+    position: 'Mediapunta',
+    xg: 0.74,
+    summary: 'Llegadas al área y apoyo en presión alta.',
+    zones: [
+      { zone: 'Defensivo', touches: 12, percent: 15 },
+      { zone: 'Medio', touches: 38, percent: 47 },
+      { zone: 'Ofensivo', touches: 31, percent: 38 },
+    ],
+    points: [
+      { x: 60, y: 45, intensity: 0.85 },
+      { x: 66, y: 52, intensity: 0.8 },
+      { x: 55, y: 58, intensity: 0.65 },
+      { x: 70, y: 40, intensity: 0.72 },
+      { x: 62, y: 33, intensity: 0.5 },
+    ],
+  },
+  {
+    playerId: 201,
+    playerName: 'Pedri',
+    teamId: 2,
+    teamName: 'FC Barcelona',
+    position: 'Interior',
+    xg: 0.31,
+    summary: 'Control en zona media y conexión interior.',
+    zones: [
+      { zone: 'Defensivo', touches: 18, percent: 22 },
+      { zone: 'Medio', touches: 46, percent: 56 },
+      { zone: 'Ofensivo', touches: 18, percent: 22 },
+    ],
+    points: [
+      { x: 40, y: 52, intensity: 0.82 },
+      { x: 35, y: 44, intensity: 0.76 },
+      { x: 48, y: 58, intensity: 0.68 },
+      { x: 30, y: 62, intensity: 0.6 },
+      { x: 44, y: 38, intensity: 0.55 },
+    ],
+  },
+  {
+    playerId: 202,
+    playerName: 'Lamine Yamal',
+    teamId: 2,
+    teamName: 'FC Barcelona',
+    position: 'Extremo derecho',
+    xg: 0.52,
+    summary: 'Amenaza en uno contra uno por banda derecha.',
+    zones: [
+      { zone: 'Defensivo', touches: 6, percent: 9 },
+      { zone: 'Medio', touches: 24, percent: 35 },
+      { zone: 'Ofensivo', touches: 38, percent: 56 },
+    ],
+    points: [
+      { x: 28, y: 72, intensity: 0.9 },
+      { x: 34, y: 68, intensity: 0.84 },
+      { x: 22, y: 60, intensity: 0.7 },
+      { x: 40, y: 74, intensity: 0.66 },
+      { x: 26, y: 80, intensity: 0.78 },
+    ],
+  },
+];
+
+export const MATCHES: MatchDetail[] = [
+  {
+    id: 101,
+    source: 'fallback',
+    status: 'Finalizado',
+    venue: 'Estadio Santiago Bernabéu',
+    date: '2026-03-16',
+    time: '21:00',
+    competition: 'LaLiga EA Sports · Jornada 28',
+    homeTeam: TEAMS.rma,
+    awayTeam: TEAMS.fcb,
+    homeScore: 2,
+    awayScore: 1,
+    homeXg: 2.14,
+    awayXg: 1.38,
+    stats: [
+      { label: 'Posesión', home: 57, away: 43, format: 'percent' },
+      { label: 'Goles esperados (xG)', home: 2.14, away: 1.38, format: 'decimal' },
+      { label: 'Tiros totales', home: 15, away: 9, format: 'int' },
+      { label: 'Tiros a puerta', home: 6, away: 3, format: 'int' },
+      { label: 'Córners', home: 7, away: 4, format: 'int' },
+      { label: 'Recuperaciones altas', home: 12, away: 8, format: 'int' },
+    ],
+    keyPlayers: [
+      {
+        id: 101,
+        name: 'Vinícius Jr.',
+        teamId: 1,
+        teamName: 'Real Madrid CF',
+        position: 'Extremo izquierdo',
+        xg: 0.98,
+        touches: 80,
+      },
+      {
+        id: 102,
+        name: 'Jude Bellingham',
+        teamId: 1,
+        teamName: 'Real Madrid CF',
+        position: 'Mediapunta',
+        xg: 0.74,
+        touches: 81,
+      },
+      {
+        id: 201,
+        name: 'Pedri',
+        teamId: 2,
+        teamName: 'FC Barcelona',
+        position: 'Interior',
+        xg: 0.31,
+        touches: 82,
+      },
+    ],
+    tacticalNote:
+      'El Real Madrid inclinó el juego por el carril izquierdo y generó ventaja en los últimos 30 metros, mientras el Barcelona sostuvo posesión sin la misma profundidad.',
+    heatmap: {
+      teamId: 1,
+      teamName: 'Real Madrid CF',
+      points: HEATMAP_LAYERS[0].points,
+      zones: HEATMAP_LAYERS[0].zones,
+    },
+  },
+  {
+    id: 102,
+    source: 'fallback',
+    status: 'Finalizado',
+    venue: 'Estadio Metropolitano',
+    date: '2026-03-16',
+    time: '18:30',
+    competition: 'LaLiga EA Sports · Jornada 28',
+    homeTeam: TEAMS.atm,
+    awayTeam: TEAMS.sev,
+    homeScore: 2,
+    awayScore: 0,
+    homeXg: 1.72,
+    awayXg: 0.64,
+    stats: [
+      { label: 'Posesión', home: 48, away: 52, format: 'percent' },
+      { label: 'Goles esperados (xG)', home: 1.72, away: 0.64, format: 'decimal' },
+      { label: 'Tiros totales', home: 13, away: 7, format: 'int' },
+      { label: 'Tiros a puerta', home: 5, away: 2, format: 'int' },
+      { label: 'Córners', home: 6, away: 3, format: 'int' },
+      { label: 'Recuperaciones altas', home: 10, away: 5, format: 'int' },
+    ],
+    keyPlayers: [
+      {
+        id: 301,
+        name: 'Antoine Griezmann',
+        teamId: 3,
+        teamName: 'Atlético de Madrid',
+        position: 'Segundo delantero',
+        xg: 0.66,
+        touches: 59,
+      },
+    ],
+    tacticalNote:
+      'Atlético cedió posesión pero fue más eficiente en transiciones y presión tras pérdida.',
+    heatmap: {
+      teamId: 3,
+      teamName: 'Atlético de Madrid',
+      points: [
+        { x: 58, y: 40, intensity: 0.8 },
+        { x: 62, y: 55, intensity: 0.72 },
+        { x: 46, y: 48, intensity: 0.6 },
+      ],
+      zones: [
+        { zone: 'Defensivo', touches: 20, percent: 28 },
+        { zone: 'Medio', touches: 31, percent: 43 },
+        { zone: 'Ofensivo', touches: 21, percent: 29 },
+      ],
+    },
+  },
+  {
+    id: 103,
+    source: 'fallback',
+    status: "En vivo · 74'",
+    venue: 'Estadio de la Cerámica',
+    date: '2026-03-16',
+    time: '16:15',
+    competition: 'LaLiga EA Sports · Jornada 28',
+    homeTeam: TEAMS.vill,
+    awayTeam: TEAMS.gir,
+    homeScore: 1,
+    awayScore: 1,
+    homeXg: 1.05,
+    awayXg: 0.96,
+    stats: [
+      { label: 'Posesión', home: 51, away: 49, format: 'percent' },
+      { label: 'Goles esperados (xG)', home: 1.05, away: 0.96, format: 'decimal' },
+      { label: 'Tiros totales', home: 10, away: 11, format: 'int' },
+      { label: 'Tiros a puerta', home: 4, away: 4, format: 'int' },
+      { label: 'Córners', home: 5, away: 6, format: 'int' },
+      { label: 'Recuperaciones altas', home: 7, away: 9, format: 'int' },
+    ],
+    keyPlayers: [
+      {
+        id: 401,
+        name: 'Álex Baena',
+        teamId: 6,
+        teamName: 'Villarreal CF',
+        position: 'Mediapunta',
+        xg: 0.43,
+        touches: 67,
+      },
+    ],
+    tacticalNote:
+      'Partido equilibrado con alternancia de dominio por bandas y presión media.',
+    heatmap: {
+      teamId: 6,
+      teamName: 'Villarreal CF',
+      points: [
+        { x: 52, y: 36, intensity: 0.7 },
+        { x: 60, y: 50, intensity: 0.68 },
+        { x: 44, y: 58, intensity: 0.55 },
+      ],
+      zones: [
+        { zone: 'Defensivo', touches: 16, percent: 24 },
+        { zone: 'Medio', touches: 30, percent: 45 },
+        { zone: 'Ofensivo', touches: 21, percent: 31 },
+      ],
+    },
+  },
+];
+
+export const MATCH_LIST: MatchListItem[] = MATCHES.map((m) => ({
+  id: m.id,
+  competition: m.competition,
+  status: m.status,
+  date: m.date,
+  time: m.time,
+  venue: m.venue,
+  homeTeam: m.homeTeam,
+  awayTeam: m.awayTeam,
+  homeScore: m.homeScore,
+  awayScore: m.awayScore,
+  homeXg: m.homeXg,
+  awayXg: m.awayXg,
+}));
+
+export const FEATURED_TEAMS: TeamCard[] = [
+  { ...TEAMS.rma, league: 'LaLiga EA Sports', country: 'España' },
+  { ...TEAMS.fcb, league: 'LaLiga EA Sports', country: 'España' },
+  { ...TEAMS.atm, league: 'LaLiga EA Sports', country: 'España' },
+  { ...TEAMS.gir, league: 'LaLiga EA Sports', country: 'España' },
+];
+
+export const STANDINGS: StandingRow[] = [
+  { position: 1, teamId: 1, teamName: 'Real Madrid CF', crest: 'RMA', played: 28, won: 21, drawn: 5, lost: 2, goalsFor: 62, goalsAgainst: 20, points: 68, form: ['W', 'W', 'D', 'W', 'W'] },
+  { position: 2, teamId: 2, teamName: 'FC Barcelona', crest: 'FCB', played: 28, won: 20, drawn: 6, lost: 2, goalsFor: 58, goalsAgainst: 25, points: 66, form: ['W', 'D', 'W', 'W', 'L'] },
+  { position: 3, teamId: 4, teamName: 'Girona FC', crest: 'GIR', played: 28, won: 18, drawn: 5, lost: 5, goalsFor: 54, goalsAgainst: 32, points: 59, form: ['W', 'L', 'W', 'D', 'W'] },
+  { position: 4, teamId: 3, teamName: 'Atlético de Madrid', crest: 'ATM', played: 28, won: 17, drawn: 4, lost: 7, goalsFor: 49, goalsAgainst: 30, points: 55, form: ['W', 'W', 'L', 'W', 'D'] },
+  { position: 5, teamId: 5, teamName: 'Sevilla FC', crest: 'SEV', played: 28, won: 10, drawn: 9, lost: 9, goalsFor: 36, goalsAgainst: 35, points: 39, form: ['D', 'L', 'W', 'D', 'L'] },
+];
+
+export const STATS_FALLBACK: StatsResponse = {
+  source: 'fallback',
+  advancedMetrics: [
+    { label: 'xG medio por partido', value: '1.62', context: 'Promedio liga (últimas 5 jornadas)' },
+    { label: 'PPDA medio', value: '9.8', context: 'Intensidad de presión colectiva' },
+    { label: 'Precisión de pase', value: '84%', context: 'Top 5 clubes de LaLiga' },
+    { label: 'Recuperaciones altas', value: '11.4', context: 'Promedio por partido (líderes)' },
+  ],
+  xgTable: [
+    { teamId: 1, teamName: 'Real Madrid CF', crest: 'RMA', xg: 61.8, goals: 62 },
+    { teamId: 2, teamName: 'FC Barcelona', crest: 'FCB', xg: 57.1, goals: 58 },
+    { teamId: 4, teamName: 'Girona FC', crest: 'GIR', xg: 50.4, goals: 54 },
+    { teamId: 3, teamName: 'Atlético de Madrid', crest: 'ATM', xg: 46.9, goals: 49 },
+  ],
+  leaders: [
+    { rank: 1, playerId: 101, playerName: 'Vinícius Jr.', teamName: 'Real Madrid CF', value: 12.4, metric: 'xG acumulado' },
+    { rank: 2, playerId: 102, playerName: 'Jude Bellingham', teamName: 'Real Madrid CF', value: 10.1, metric: 'xG acumulado' },
+    { rank: 3, playerId: 201, playerName: 'Robert Lewandowski', teamName: 'FC Barcelona', value: 9.8, metric: 'xG acumulado' },
+  ],
+};
+
+export const HEATMAPS: HeatmapLayer[] = HEATMAP_LAYERS;

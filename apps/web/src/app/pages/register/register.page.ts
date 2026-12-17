@@ -9,54 +9,59 @@ import { AuthService } from '../../auth/auth.service';
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, RouterLink],
   template: `
-    <main class="page">
-      <section class="card">
-        <h1>Create account</h1>
-        <p class="muted">Register to access Profut.</p>
+    <main class="min-h-screen bg-surface px-4 py-10 text-on-surface">
+      <div class="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+        <section class="space-y-6">
+          <p class="font-mono text-sm uppercase tracking-[0.2em] text-primary">CampoData</p>
+          <h1 class="font-headline text-5xl font-bold leading-tight tracking-tight">
+            Tu club. <span class="text-secondary">Tus números.</span>
+          </h1>
+          <p class="max-w-xl text-base text-on-surface-variant">
+            Crea una cuenta para seguir partidos, comparar equipos y leer el juego con contexto.
+          </p>
+        </section>
 
-        <form [formGroup]="form" (ngSubmit)="submit()">
-          <label>
-            Username
-            <input type="text" formControlName="username" autocomplete="username" />
-          </label>
-          <label>
-            Password
-            <input type="password" formControlName="password" autocomplete="new-password" />
-          </label>
-          <label>
-            Confirm password
-            <input type="password" formControlName="confirmPassword" autocomplete="new-password" />
-          </label>
+        <section class="rounded-2xl bg-surface-container-lowest p-8 shadow-sm ring-1 ring-outline-variant/30">
+          <p class="mb-2 text-sm font-medium text-secondary">Nueva cuenta</p>
+          <h2 class="font-headline text-3xl font-bold tracking-tight">Crear cuenta</h2>
+          <p class="mt-2 text-sm text-on-surface-variant">Regístrate para acceder a CampoData.</p>
 
-          <p class="error" *ngIf="errorMessage">{{ errorMessage }}</p>
+          <form [formGroup]="form" (ngSubmit)="submit()" class="mt-8 space-y-5">
+            <label class="block">
+              <span class="mb-2 block text-sm font-medium">Usuario</span>
+              <input type="text" formControlName="username" autocomplete="username"
+                class="w-full rounded-xl border border-outline-variant/60 bg-surface px-4 py-3 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
+                placeholder="tu_usuario" />
+            </label>
+            <label class="block">
+              <span class="mb-2 block text-sm font-medium">Contraseña</span>
+              <input type="password" formControlName="password" autocomplete="new-password"
+                class="w-full rounded-xl border border-outline-variant/60 bg-surface px-4 py-3 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
+                placeholder="Mínimo 6 caracteres" />
+            </label>
+            <label class="block">
+              <span class="mb-2 block text-sm font-medium">Confirmar contraseña</span>
+              <input type="password" formControlName="confirmPassword" autocomplete="new-password"
+                class="w-full rounded-xl border border-outline-variant/60 bg-surface px-4 py-3 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
+                placeholder="Repite la contraseña" />
+            </label>
 
-          <button type="submit" [disabled]="form.invalid || loading">
-            {{ loading ? 'Creating account...' : 'Create account' }}
-          </button>
-        </form>
+            <p *ngIf="errorMessage" class="rounded-xl bg-red-50 px-4 py-3 text-sm text-primary">{{ errorMessage }}</p>
 
-        <p class="muted">
-          Already have an account?
-          <a routerLink="/login">Sign in</a>
-        </p>
-      </section>
+            <button type="submit" [disabled]="form.invalid || loading"
+              class="w-full rounded-xl bg-primary px-4 py-3 font-semibold text-white transition hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-60">
+              {{ loading ? 'Creando cuenta...' : 'Crear cuenta' }}
+            </button>
+          </form>
+
+          <p class="mt-6 text-sm text-on-surface-variant">
+            ¿Ya tienes cuenta?
+            <a routerLink="/login" class="font-medium text-primary hover:underline">Iniciar sesión</a>
+          </p>
+        </section>
+      </div>
     </main>
   `,
-  styles: [
-    `
-      .page { min-height: 100vh; display: grid; place-items: center; background: #0f172a; padding: 24px; }
-      .card { width: 100%; max-width: 420px; background: #111827; color: #e5e7eb; padding: 24px; border-radius: 12px; border: 1px solid #334155; }
-      h1 { margin: 0 0 8px; font-size: 28px; }
-      .muted { color: #94a3b8; margin: 0 0 16px; }
-      form { display: grid; gap: 12px; }
-      label { display: grid; gap: 6px; font-size: 14px; }
-      input { padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0b1220; color: #e5e7eb; }
-      button { padding: 10px 12px; border: 0; border-radius: 8px; background: #2563eb; color: white; font-weight: 600; cursor: pointer; }
-      button:disabled { opacity: 0.6; cursor: not-allowed; }
-      .error { color: #fca5a5; margin: 0; }
-      a { color: #93c5fd; }
-    `,
-  ],
 })
 export class RegisterPage {
   loading = false;
@@ -78,7 +83,7 @@ export class RegisterPage {
     if (this.form.invalid || this.loading) return;
     const { username, password, confirmPassword } = this.form.getRawValue();
     if (password !== confirmPassword) {
-      this.errorMessage = 'Passwords do not match.';
+      this.errorMessage = 'Las contraseñas no coinciden.';
       return;
     }
 
@@ -89,12 +94,14 @@ export class RegisterPage {
       next: (res) => {
         this.auth.setSession(res);
         this.loading = false;
-        void this.router.navigateByUrl('/dashboard');
+        void this.router.navigateByUrl('/partidos');
       },
       error: (err: { error?: { message?: string | string[] } }) => {
         this.loading = false;
         const msg = err?.error?.message;
-        this.errorMessage = Array.isArray(msg) ? msg.join(', ') : msg || 'Registration failed.';
+        this.errorMessage = Array.isArray(msg)
+          ? msg.join(', ')
+          : msg || 'No se pudo crear la cuenta.';
       },
     });
   }
