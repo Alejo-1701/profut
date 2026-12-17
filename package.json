@@ -10,5 +10,8 @@
     "build:api": "npm run build --workspace=apps/api",
     "build:web": "npm run build --workspace=apps/web",
     "build": "npm run build:api && npm run build:web"
+  },
+  "overrides": {
+    "rxjs": "7.8.2"
   }
 }

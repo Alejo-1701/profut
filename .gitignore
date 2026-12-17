@@ -22,3 +22,8 @@ legacy/futbol.db
 
 # OS
 .DS_Store
+
+# Prisma local DB (API)
+apps/api/prisma/*.db
+apps/api/prisma/*.db-journal
+*.db-journal
