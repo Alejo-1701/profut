@@ -1,10 +1,21 @@
-export type DataSource = 'sportmonks' | 'fallback';
+export type DataSource = 'sportmonks' | 'football-data' | 'hybrid' | 'api-football' | 'fallback';
+
+export interface LeagueSummary {
+  id: number;
+  name: string;
+  country: string;
+  shortCode: string;
+  logoUrl?: string;
+  seasonId?: number;
+  seasonName?: string;
+}
 
 export interface TeamRef {
   id: number;
   name: string;
   shortName: string;
   crest: string;
+  logoUrl?: string;
   color: string;
 }
 
@@ -14,8 +25,72 @@ export interface MatchPlayer {
   teamId: number;
   teamName: string;
   position: string;
-  xg: number;
-  touches: number;
+  photoUrl?: string;
+  jerseyNumber?: number;
+  minutesPlayed?: number;
+  rating?: number;
+  xg?: number;
+  touches?: number;
+  matchStats?: Array<{ label: string; value: string }>;
+}
+
+export interface PlayerClubRef {
+  id: number;
+  name: string;
+  logoUrl?: string;
+}
+
+export interface PlayerTransferRecord {
+  date: string;
+  type: string;
+  fee?: string;
+  fromTeam: PlayerClubRef;
+  toTeam: PlayerClubRef;
+}
+
+export interface PlayerTrophyRecord {
+  title: string;
+  league?: string;
+  season?: string;
+}
+
+export interface PlayerSeasonRow {
+  season: string;
+  league: string;
+  appearances: string;
+  minutes: string;
+  goals: string;
+  assists: string;
+  rating?: string;
+}
+
+export interface PlayerProfileDetail {
+  id: number;
+  name: string;
+  commonName?: string;
+  photoUrl?: string;
+  nationality: string;
+  dateOfBirth?: string;
+  age?: number;
+  heightCm?: number;
+  weightKg?: number;
+  preferredFoot?: string;
+  jerseyNumber?: number;
+  contractStart?: string;
+  contractEnd?: string;
+  position: string;
+  detailedPosition?: string;
+  currentTeam?: PlayerClubRef;
+  teams: PlayerClubRef[];
+  transfers: PlayerTransferRecord[];
+  trophies: PlayerTrophyRecord[];
+  careerSeasons: PlayerSeasonRow[];
+  seasonStats: Array<{ label: string; value: string }>;
+}
+
+export interface PlayerDetailResponse {
+  source: DataSource;
+  player: PlayerProfileDetail;
 }
 
 export interface MatchStat {
@@ -57,6 +132,7 @@ export interface MatchDetail {
   date: string;
   time: string;
   competition: string;
+  leagueId?: number;
   homeTeam: TeamRef;
   awayTeam: TeamRef;
   homeScore: number;
@@ -76,6 +152,7 @@ export interface MatchDetail {
 
 export interface MatchListItem {
   id: number;
+  leagueId?: number;
   competition: string;
   status: string;
   date: string;
@@ -89,11 +166,18 @@ export interface MatchListItem {
   awayXg: number;
 }
 
+export interface MatchesResponse {
+  source: DataSource;
+  leagues: LeagueSummary[];
+  matches: MatchListItem[];
+}
+
 export interface StandingRow {
   position: number;
   teamId: number;
   teamName: string;
   crest: string;
+  logoUrl?: string;
   played: number;
   won: number;
   drawn: number;
@@ -109,6 +193,7 @@ export interface TeamCard {
   name: string;
   shortName: string;
   crest: string;
+  logoUrl?: string;
   color: string;
   league: string;
   country: string;
@@ -116,8 +201,27 @@ export interface TeamCard {
 
 export interface TeamsResponse {
   source: DataSource;
+  leagues: LeagueSummary[];
+  selectedLeagueId: number | null;
   featured: TeamCard[];
   standings: StandingRow[];
+}
+
+export interface TeamProfile {
+  id: number;
+  name: string;
+  shortName: string;
+  crest: string;
+  logoUrl?: string;
+  country: string;
+  venue: string;
+  founded?: number;
+}
+
+export interface TeamMatchesResponse {
+  source: DataSource;
+  team: TeamProfile;
+  matches: MatchListItem[];
 }
 
 export interface AdvancedMetric {
@@ -130,6 +234,7 @@ export interface XgTeam {
   teamId: number;
   teamName: string;
   crest: string;
+  logoUrl?: string;
   xg: number;
   goals: number;
 }
@@ -145,6 +250,8 @@ export interface Leader {
 
 export interface StatsResponse {
   source: DataSource;
+  leagues: LeagueSummary[];
+  selectedLeagueId: number | null;
   advancedMetrics: AdvancedMetric[];
   xgTable: XgTeam[];
   leaders: Leader[];
@@ -156,13 +263,20 @@ export interface HeatmapSummary {
   teamId: number;
   teamName: string;
   position: string;
+  photoUrl?: string;
+  jerseyNumber?: number;
+  rating?: number;
+  minutesPlayed?: number;
+  isHome?: boolean;
   xg: number;
   touches: number;
 }
 
 export interface HeatmapsResponse {
   source: DataSource;
+  match?: MatchListItem;
   players: HeatmapSummary[];
+  heatmaps?: HeatmapLayer[];
 }
 
 export interface HeatmapDetailResponse {
