@@ -3,6 +3,7 @@ import { Component, OnInit } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { ThemeService } from '../shared/theme/theme.service';
+import { PwaInstallService } from '../shared/pwa/pwa-install.service';
 
 @Component({
   selector: 'app-shell',
@@ -71,6 +72,19 @@ import { ThemeService } from '../shared/theme/theme.service';
           </div>
 
           <div class="flex items-center gap-gutter-xs sm:gap-gutter-sm shrink-0">
+            <button
+              *ngIf="pwa.canInstall() || (pwa.showIosHint() && !iosHintDismissed)"
+              type="button"
+              (click)="onInstallClick()"
+              class="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-2 font-label text-label-sm text-on-primary hover:bg-primary-container transition-colors duration-state-change"
+              aria-label="Instalar app"
+              title="Instalar app"
+            >
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>
+              <span class="hidden sm:inline">Instalar app</span>
+              <span class="sm:hidden">Instalar</span>
+            </button>
+
             <span class="inline-flex items-center rounded-full bg-surface-container-low px-gutter-sm md:px-gutter-md py-gutter-xs font-label text-label-sm text-on-surface-variant border border-outline-variant/40">
               <span class="md:hidden">2026/27</span>
               <span class="hidden md:inline">Temporada 2026/27</span>
@@ -103,6 +117,28 @@ import { ThemeService } from '../shared/theme/theme.service';
       <main class="flex-1 max-w-7xl w-full mx-auto px-gutter-md md:px-page-margin py-gutter-md md:py-gutter-lg flex flex-col gap-gutter-md md:gap-gutter-lg">
         <router-outlet />
       </main>
+
+      <!-- iOS install hint -->
+      <div *ngIf="showIosModal" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-4">
+        <div class="w-full max-w-sm rounded-2xl bg-surface-container-lowest p-5 shadow-lg border border-outline-variant/40">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="font-headline text-title-md text-on-surface">Instalar ProFut</p>
+              <p class="mt-2 text-body-sm text-on-surface-variant">
+                En iPhone/iPad: toca <span class="font-semibold text-on-surface">Compartir</span>
+                <span class="material-symbols-outlined text-[16px] align-middle mx-1" aria-hidden="true">ios_share</span>
+                y luego <span class="font-semibold text-on-surface">Añadir a pantalla de inicio</span>.
+              </p>
+            </div>
+            <button type="button" (click)="closeIosModal()" class="text-on-surface-variant hover:text-on-surface p-1 rounded" aria-label="Cerrar">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+            </button>
+          </div>
+          <button type="button" (click)="closeIosModal()" class="mt-4 w-full rounded-full bg-primary px-4 py-2.5 font-label text-label-lg text-on-primary hover:bg-primary-container">
+            Entendido
+          </button>
+        </div>
+      </div>
 
       <!-- Mobile Bottom Navigation (Shared Shell) -->
       <nav
@@ -162,15 +198,34 @@ import { ThemeService } from '../shared/theme/theme.service';
 })
 export class AppShellComponent implements OnInit {
   username = 'Usuario';
+  showIosModal = false;
+  iosHintDismissed = false;
 
   constructor(
     private readonly auth: AuthService,
     private readonly router: Router,
     readonly theme: ThemeService,
+    readonly pwa: PwaInstallService,
   ) {}
 
   toggleTheme(): void {
     this.theme.toggle();
+  }
+
+  async onInstallClick(): Promise<void> {
+    if (this.pwa.canInstall()) {
+      await this.pwa.install();
+      return;
+    }
+    if (this.pwa.showIosHint()) {
+      this.showIosModal = true;
+    }
+  }
+
+  closeIosModal(): void {
+    this.showIosModal = false;
+    this.iosHintDismissed = true;
+    this.pwa.dismissIosHint();
   }
 
   ngOnInit(): void {
