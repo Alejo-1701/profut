@@ -1,0 +1,175 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --color-primary: 147 0 11;
+  --color-on-primary: 255 255 255;
+  --color-primary-container: 185 28 28;
+  --color-on-primary-container: 255 255 255;
+  --color-secondary: 0 106 99;
+  --color-on-secondary: 255 255 255;
+  --color-secondary-container: 153 239 229;
+  --color-on-secondary-container: 0 55 51;
+  --color-tertiary: 0 73 127;
+  --color-on-tertiary: 255 255 255;
+  --color-tertiary-container: 210 228 255;
+  --color-on-tertiary-container: 0 28 55;
+  --color-error: 186 26 26;
+  --color-on-error: 255 255 255;
+  --color-error-container: 255 218 214;
+  --color-on-error-container: 65 0 2;
+  --color-success: 21 128 61;
+  --color-on-success: 255 255 255;
+  --color-warning: 180 83 9;
+  --color-on-warning: 255 255 255;
+  --color-background: 251 249 246;
+  --color-on-background: 27 28 26;
+  --color-surface: 251 249 246;
+  --color-surface-dim: 219 218 215;
+  --color-surface-bright: 255 255 255;
+  --color-surface-container-lowest: 255 255 255;
+  --color-surface-container-low: 245 243 240;
+  --color-surface-container: 239 238 235;
+  --color-surface-container-high: 234 232 229;
+  --color-surface-container-highest: 228 226 223;
+  --color-on-surface: 27 28 26;
+  --color-surface-variant: 255 218 214;
+  --color-on-surface-variant: 91 64 61;
+  --color-outline: 143 111 108;
+  --color-outline-variant: 228 190 185;
+  --color-inverse-surface: 48 49 47;
+  --color-inverse-on-surface: 242 240 237;
+  --color-pitch-turf: 30 86 56;
+  --color-pitch-turf-alt: 35 99 65;
+  --color-pitch-line: 230 242 235;
+  --color-heat-high: 220 38 38;
+  --color-heat-mid: 245 158 11;
+  --color-heat-low: 15 118 110;
+}
+
+html.dark {
+  color-scheme: dark;
+  --color-primary: 229 72 77;
+  --color-on-primary: 255 255 255;
+  --color-primary-container: 185 28 28;
+  --color-on-primary-container: 255 255 255;
+  --color-secondary: 45 212 191;
+  --color-on-secondary: 4 47 46;
+  --color-secondary-container: 17 78 73;
+  --color-on-secondary-container: 153 246 228;
+  --color-tertiary: 96 165 250;
+  --color-on-tertiary: 12 31 61;
+  --color-tertiary-container: 23 47 82;
+  --color-on-tertiary-container: 191 219 254;
+  --color-error: 248 113 113;
+  --color-on-error: 69 10 10;
+  --color-error-container: 92 22 25;
+  --color-on-error-container: 254 202 202;
+  --color-success: 74 222 128;
+  --color-on-success: 5 46 22;
+  --color-warning: 251 191 36;
+  --color-on-warning: 69 26 3;
+  --color-background: 18 18 16;
+  --color-on-background: 245 243 238;
+  --color-surface: 18 18 16;
+  --color-surface-dim: 12 12 11;
+  --color-surface-bright: 44 43 39;
+  --color-surface-container-lowest: 27 27 24;
+  --color-surface-container-low: 35 35 32;
+  --color-surface-container: 42 41 38;
+  --color-surface-container-high: 50 49 45;
+  --color-surface-container-highest: 60 59 54;
+  --color-on-surface: 245 243 238;
+  --color-surface-variant: 74 34 36;
+  --color-on-surface-variant: 181 175 168;
+  --color-outline: 130 123 117;
+  --color-outline-variant: 78 72 68;
+  --color-inverse-surface: 242 240 237;
+  --color-inverse-on-surface: 27 28 26;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: rgb(var(--color-surface));
+  color: rgb(var(--color-on-surface));
+  font-family: 'Inter', sans-serif;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+.icon-filled {
+  font-variation-settings: 'FILL' 1;
+}
+
+@keyframes results-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.results-ticker-track {
+  display: flex;
+  width: max-content;
+  animation: results-marquee 42s linear infinite;
+}
+
+.results-ticker:hover .results-ticker-track,
+.results-ticker:focus-within .results-ticker-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .results-ticker-track {
+    animation: none;
+  }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes filter-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.filter-panel-enter {
+  animation: filter-panel-enter 180ms cubic-bezier(0.2, 0, 0, 1);
+}

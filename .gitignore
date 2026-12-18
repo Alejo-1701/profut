@@ -1,28 +1,35 @@
-# Python
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-.env
-.venv/
-venv/
+# Dependencies
+node_modules/
 
-# IDE
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
-
-# Qt / build artifacts
-*.qmlc
-*.jsc
-build/
+# Build outputs
 dist/
+.angular/
 
-# App data/cache
-assets/cache/
-# Optional: comment this if you want to version backgrounds
-assets/backgrounds/
+# Environment / secrets
+.env
+.env.local
+apps/api/.env
+apps/web/.env
 
-# Local DB
-futbol.db
+# Legacy (contains secrets/local state)
+legacy/.env.local
+legacy/api_config.txt
+legacy/__pycache__/
+legacy/futbol.db
+
+# Tooling
+.atl/
+
+# OS
+.DS_Store
+
+# Prisma local DB (API)
+apps/api/prisma/*.db
+apps/api/prisma/*.db-journal
+
+# Local design exports (Stitch)
+mockups/
+*.db-journal
+
+# Local design exports (Stitch)
+mockups/
