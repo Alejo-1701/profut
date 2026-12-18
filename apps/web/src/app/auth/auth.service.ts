@@ -2,10 +2,11 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import { AuthResponse, User } from './auth.models';
+import { environment } from '../../environments/environment';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly apiUrl = 'http://localhost:3000';
+  private readonly apiUrl = environment.apiUrl;
   private readonly tokenKey = 'profut_access_token';
   private readonly currentUserSignal = signal<User | null>(null);
 
