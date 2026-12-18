@@ -2,20 +2,32 @@ import { CommonModule } from '@angular/common';
 import { Component } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { AuthResponse } from '../../auth/auth.models';
 import { AuthService } from '../../auth/auth.service';
+import { GoogleAuthButtonComponent } from '../../shared/google-auth-button/google-auth-button.component';
+import { ThemeService } from '../../shared/theme/theme.service';
 
 @Component({
   selector: 'app-login-page',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, GoogleAuthButtonComponent],
   template: `
-    <main class="min-h-screen bg-surface text-on-surface font-body flex items-center justify-center p-gutter-md sm:p-gutter-lg">
+    <main class="relative min-h-screen bg-surface text-on-surface font-body flex items-center justify-center p-gutter-md sm:p-gutter-lg">
+      <button
+        type="button"
+        (click)="theme.toggle()"
+        [attr.aria-label]="theme.isDark() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+        class="absolute top-4 right-4 inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-low text-on-surface-variant border border-outline-variant/40 hover:bg-surface-container-high hover:text-on-surface transition-colors duration-state-change"
+      >
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">{{ theme.isDark() ? 'light_mode' : 'dark_mode' }}</span>
+      </button>
       <div class="w-full max-w-sm sm:max-w-md flex flex-col gap-gutter-md sm:gap-gutter-lg">
-        <div class="flex flex-col items-center gap-gutter-xs sm:gap-gutter-sm text-center">
-          <div class="inline-flex items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-lg bg-primary text-on-primary shadow-sm">
-            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">sports_soccer</span>
-          </div>
-          <span class="font-headline text-headline-md text-on-surface">CampoData</span>
+        <div class="flex flex-col items-center gap-gutter-xs text-center">
+          <img
+            src="assets/logo-profut.png"
+            alt="ProFut · Estadísticas, Análisis, Fútbol"
+            class="h-24 sm:h-28 w-auto object-contain drop-shadow-md"
+          />
           <p class="font-body text-body-sm text-on-surface-variant">
             <span class="sm:hidden">Estadísticas y mapas de calor de fútbol</span>
             <span class="hidden sm:inline">Análisis táctico, estadísticas y mapas de calor en tiempo real</span>
@@ -34,7 +46,7 @@ import { AuthService } from '../../auth/auth.service';
           <form [formGroup]="form" (ngSubmit)="submit()" class="flex flex-col gap-gutter-md">
             <div class="flex flex-col gap-gutter-xs">
               <label for="login-username" class="font-label text-label-sm text-on-surface">
-                Usuario o correo electronico
+                Usuario o correo electrónico
               </label>
               <input
                 id="login-username"
@@ -51,10 +63,10 @@ import { AuthService } from '../../auth/auth.service';
                 <label for="login-password" class="font-label text-label-sm text-on-surface">
                   Contraseña
                 </label>
-                <button type="button" (click)="showRecoveryNotice()" class="font-label text-label-sm text-primary hover:underline">
+                <a routerLink="/forgot-password" class="font-label text-label-sm text-primary hover:underline">
                   <span class="sm:hidden">¿La olvidaste?</span>
                   <span class="hidden sm:inline">¿Olvidaste tu contraseña?</span>
-                </button>
+                </a>
               </div>
               <div class="relative flex items-center">
                 <input
@@ -76,10 +88,7 @@ import { AuthService } from '../../auth/auth.service';
               </div>
             </div>
 
-            <p *ngIf="infoMessage" class="rounded-md bg-surface-container-low px-gutter-md py-gutter-sm text-body-sm text-on-surface-variant border border-outline-variant/40">
-              {{ infoMessage }}
-            </p>
-            <p *ngIf="errorMessage" class="rounded-md bg-red-50 px-gutter-md py-gutter-sm text-body-sm text-primary border border-red-100">
+            <p *ngIf="errorMessage" class="rounded-md bg-error-container px-gutter-md py-gutter-sm text-body-sm text-on-error-container border border-error/30">
               {{ errorMessage }}
             </p>
 
@@ -98,14 +107,12 @@ import { AuthService } from '../../auth/auth.service';
             <div class="h-px flex-1 bg-outline-variant/40"></div>
           </div>
 
-          <button
-            type="button"
-            (click)="showGoogleNotice()"
-            class="w-full inline-flex items-center justify-center gap-gutter-sm rounded-full bg-surface-container-low hover:bg-surface-container-high text-on-surface border border-outline-variant/60 px-gutter-lg py-gutter-sm font-label text-label-lg transition-colors duration-150"
-          >
-            <span class="material-symbols-outlined text-[20px] text-secondary" aria-hidden="true">account_circle</span>
-            <span>Continuar con Google</span>
-          </button>
+          <app-google-auth-button
+            mode="signin"
+            label="Continuar con Google"
+            (authenticated)="onGoogleAuthenticated($event)"
+            (authError)="errorMessage = $event"
+          ></app-google-auth-button>
         </section>
 
         <p class="font-body text-body-sm text-on-surface-variant text-center">
@@ -119,7 +126,6 @@ import { AuthService } from '../../auth/auth.service';
 export class LoginPage {
   loading = false;
   errorMessage = '';
-  infoMessage = '';
   showPassword = false;
 
   readonly form = this.fb.nonNullable.group({
@@ -131,27 +137,22 @@ export class LoginPage {
     private readonly fb: FormBuilder,
     private readonly auth: AuthService,
     private readonly router: Router,
+    readonly theme: ThemeService,
   ) {}
 
   togglePassword(): void {
     this.showPassword = !this.showPassword;
   }
 
-  showRecoveryNotice(): void {
-    this.infoMessage = 'Recuperacion de contraseña proximamente disponible';
-    this.errorMessage = '';
-  }
-
-  showGoogleNotice(): void {
-    this.infoMessage = 'Inicio de sesion con Google proximamente disponible';
-    this.errorMessage = '';
+  onGoogleAuthenticated(res: AuthResponse): void {
+    this.auth.setSession(res);
+    void this.router.navigateByUrl('/partidos');
   }
 
   submit(): void {
     if (this.form.invalid || this.loading) return;
     this.loading = true;
     this.errorMessage = '';
-    this.infoMessage = '';
     const { username, password } = this.form.getRawValue();
 
     this.auth.login(username, password).subscribe({
@@ -162,6 +163,11 @@ export class LoginPage {
       },
       error: (err: { error?: { message?: string | string[] }; status?: number }) => {
         this.loading = false;
+        if (err?.status === 0) {
+          this.errorMessage =
+            'No se pudo conectar con la API (http://localhost:3001). Verifica que el backend esté corriendo.';
+          return;
+        }
         const msg = err?.error?.message;
         if (err?.status === 401) {
           this.errorMessage = 'Credenciales inválidas. Revisa tu usuario y contraseña.';
