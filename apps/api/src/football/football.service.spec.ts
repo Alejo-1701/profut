@@ -49,6 +49,65 @@ describe('FootballService', () => {
       });
   });
 
+  it('returns mapped SportMonks match detail for unknown local id when token is active', async () => {
+    const configWithToken = {
+      get: jest.fn((key: string, def?: string) => {
+        const values: Record<string, string> = {
+          SPORTMONKS_API_TOKEN: 'test-token',
+          SPORTMONKS_BASE_URL: 'https://api.sportmonks.com/v3/football',
+        };
+        return values[key] ?? def;
+      }),
+    } as unknown as ConfigService;
+    const serviceWithToken = new FootballService(configWithToken);
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: {
+          id: 19158617,
+          name: 'Team A vs Team B',
+          starting_at: '2026-03-20 18:00:00',
+          state: 'NS',
+        },
+      }),
+    });
+    (globalThis as unknown as { fetch: unknown }).fetch = fetchMock;
+
+    const match = await serviceWithToken.getMatchById(19158617);
+
+    expect(match.source).toBe('sportmonks');
+    expect(match.homeTeam.name).toBe('Team A');
+    expect(match.awayTeam.name).toBe('Team B');
+    expect(match.id).toBe(19158617);
+  });
+
+  it('throws 404 when token is active but SportMonks fixture is not found', async () => {
+    const configWithToken = {
+      get: jest.fn((key: string, def?: string) => {
+        const values: Record<string, string> = {
+          SPORTMONKS_API_TOKEN: 'test-token',
+          SPORTMONKS_BASE_URL: 'https://api.sportmonks.com/v3/football',
+        };
+        return values[key] ?? def;
+      }),
+    } as unknown as ConfigService;
+    const serviceWithToken = new FootballService(configWithToken);
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({}),
+    });
+    (globalThis as unknown as { fetch: unknown }).fetch = fetchMock;
+
+    await serviceWithToken
+      .getMatchById(999999)
+      .then(() => {
+        throw new Error('expected NotFoundException');
+      })
+      .catch((error: unknown) => {
+        expect(error).toBeInstanceOf(NotFoundException);
+      });
+  });
+
   it('returns teams and standings', async () => {
     const result = await service.getTeams();
 
