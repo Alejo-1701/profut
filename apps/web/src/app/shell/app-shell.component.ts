@@ -2,49 +2,161 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
+import { ThemeService } from '../shared/theme/theme.service';
 
 @Component({
   selector: 'app-shell',
   standalone: true,
   imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive],
   template: `
-    <div class="min-h-screen bg-surface text-on-surface">
-      <header class="border-b border-outline-variant/40 bg-surface-container-lowest/90 backdrop-blur">
-        <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <div class="flex items-center gap-3">
-            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-white font-headline font-bold">CD</div>
-            <div>
-              <p class="font-headline text-lg font-bold tracking-tight">CampoData</p>
-              <p class="text-xs text-on-surface-variant">Análisis táctico de fútbol</p>
-            </div>
+    <div class="min-h-screen bg-surface text-on-surface font-body flex flex-col pb-20 md:pb-0">
+      <!-- Top App Bar (Shared Shell — PC & Mobile) -->
+      <header class="sticky top-0 z-30 bg-surface-container-lowest border-b border-outline-variant/40">
+        <div class="max-w-7xl mx-auto px-gutter-md md:px-page-margin h-14 md:h-16 flex items-center justify-between gap-gutter-sm md:gap-gutter-lg">
+          <div class="flex items-center gap-gutter-md md:gap-gutter-xl">
+            <a
+              routerLink="/partidos"
+              class="flex items-center gap-gutter-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+            >
+              <img
+                src="assets/logo-profut-sm.png"
+                alt="ProFut"
+                class="h-10 md:h-11 w-auto object-contain drop-shadow-sm"
+              />
+              <span class="font-title text-title-md md:font-headline md:text-headline-md text-on-surface tracking-tight">ProFut</span>
+            </a>
+
+            <nav aria-label="Navegación principal" class="hidden md:flex items-center gap-gutter-xs">
+              <a
+                routerLink="/partidos"
+                routerLinkActive
+                #dPartidos="routerLinkActive"
+                [attr.aria-current]="dPartidos.isActive ? 'page' : null"
+                class="rounded-full px-gutter-md py-gutter-xs font-label text-label-lg transition-colors duration-state-change"
+                [ngClass]="dPartidos.isActive ? 'bg-surface-container-high text-on-surface' : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low'"
+              >
+                Partidos
+              </a>
+              <a
+                routerLink="/equipos"
+                routerLinkActive
+                #dEquipos="routerLinkActive"
+                [attr.aria-current]="dEquipos.isActive ? 'page' : null"
+                class="rounded-full px-gutter-md py-gutter-xs font-label text-label-lg transition-colors duration-state-change"
+                [ngClass]="dEquipos.isActive ? 'bg-surface-container-high text-on-surface' : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low'"
+              >
+                Equipos
+              </a>
+              <a
+                routerLink="/estadisticas"
+                routerLinkActive
+                #dStats="routerLinkActive"
+                [attr.aria-current]="dStats.isActive ? 'page' : null"
+                class="rounded-full px-gutter-md py-gutter-xs font-label text-label-lg transition-colors duration-state-change"
+                [ngClass]="dStats.isActive ? 'bg-surface-container-high text-on-surface' : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low'"
+              >
+                Estadísticas
+              </a>
+              <a
+                routerLink="/mapas-calor"
+                routerLinkActive
+                #dCalor="routerLinkActive"
+                [attr.aria-current]="dCalor.isActive ? 'page' : null"
+                class="rounded-full px-gutter-md py-gutter-xs font-label text-label-lg transition-colors duration-state-change"
+                [ngClass]="dCalor.isActive ? 'bg-surface-container-high text-on-surface' : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low'"
+              >
+                Mapas de calor
+              </a>
+            </nav>
           </div>
 
-          <nav class="hidden items-center gap-6 md:flex">
-            <a routerLink="/partidos" routerLinkActive="text-primary border-b-2 border-primary" class="pb-1 text-sm font-medium text-on-surface-variant hover:text-primary">Análisis de Partido</a>
-            <a routerLink="/equipos" routerLinkActive="text-primary border-b-2 border-primary" class="pb-1 text-sm font-medium text-on-surface-variant hover:text-primary">Equipos</a>
-            <a routerLink="/estadisticas" routerLinkActive="text-primary border-b-2 border-primary" class="pb-1 text-sm font-medium text-on-surface-variant hover:text-primary">Estadísticas</a>
-            <a routerLink="/mapas-calor" routerLinkActive="text-primary border-b-2 border-primary" class="pb-1 text-sm font-medium text-on-surface-variant hover:text-primary">Mapas de Calor</a>
-          </nav>
+          <div class="flex items-center gap-gutter-xs sm:gap-gutter-sm shrink-0">
+            <span class="inline-flex items-center rounded-full bg-surface-container-low px-gutter-sm md:px-gutter-md py-gutter-xs font-label text-label-sm text-on-surface-variant border border-outline-variant/40">
+              <span class="md:hidden">2026/27</span>
+              <span class="hidden md:inline">Temporada 2026/27</span>
+            </span>
 
-          <div class="flex items-center gap-3">
-            <span class="hidden text-sm text-on-surface-variant sm:inline">{{ username }}</span>
-            <button type="button" (click)="logout()" class="rounded-full border border-outline-variant px-4 py-2 text-sm font-medium hover:bg-surface-container-low">
-              Salir
+            <button
+              type="button"
+              (click)="toggleTheme()"
+              [attr.aria-label]="theme.isDark() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+              [attr.title]="theme.isDark() ? 'Modo claro' : 'Modo oscuro'"
+              class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-low text-on-surface-variant border border-outline-variant/40 hover:bg-surface-container-high hover:text-on-surface transition-colors duration-state-change"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">{{ theme.isDark() ? 'light_mode' : 'dark_mode' }}</span>
+            </button>
+
+            <button
+              type="button"
+              (click)="logout()"
+              [attr.title]="'Cerrar sesión (' + username + ')'"
+              aria-label="Cerrar sesión"
+              class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-low text-on-surface-variant border border-outline-variant/40 hover:bg-surface-container-high hover:text-on-surface transition-colors duration-state-change"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
             </button>
           </div>
         </div>
-
-        <nav class="flex gap-2 overflow-x-auto border-t border-outline-variant/30 px-4 py-3 md:hidden">
-          <a routerLink="/partidos" routerLinkActive="bg-primary text-white border-primary" class="whitespace-nowrap rounded-full border border-outline-variant px-3 py-1.5 text-xs font-medium">Partidos</a>
-          <a routerLink="/equipos" routerLinkActive="bg-primary text-white border-primary" class="whitespace-nowrap rounded-full border border-outline-variant px-3 py-1.5 text-xs font-medium">Equipos</a>
-          <a routerLink="/estadisticas" routerLinkActive="bg-primary text-white border-primary" class="whitespace-nowrap rounded-full border border-outline-variant px-3 py-1.5 text-xs font-medium">Estadísticas</a>
-          <a routerLink="/mapas-calor" routerLinkActive="bg-primary text-white border-primary" class="whitespace-nowrap rounded-full border border-outline-variant px-3 py-1.5 text-xs font-medium">Mapas de Calor</a>
-        </nav>
       </header>
 
-      <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      <!-- Main Workspace -->
+      <main class="flex-1 max-w-7xl w-full mx-auto px-gutter-md md:px-page-margin py-gutter-md md:py-gutter-lg flex flex-col gap-gutter-md md:gap-gutter-lg">
         <router-outlet />
       </main>
+
+      <!-- Mobile Bottom Navigation (Shared Shell) -->
+      <nav
+        aria-label="Navegación inferior"
+        class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface-container-lowest border-t border-outline-variant/40 h-16 px-gutter-md grid grid-cols-4 items-center"
+      >
+        <a
+          routerLink="/partidos"
+          routerLinkActive
+          #mPartidos="routerLinkActive"
+          [attr.aria-current]="mPartidos.isActive ? 'page' : null"
+          class="flex flex-col items-center justify-center gap-0.5 transition-colors duration-state-change"
+          [ngClass]="mPartidos.isActive ? 'text-primary' : 'text-on-surface-variant'"
+        >
+          <span class="material-symbols-outlined text-[20px]" [class.icon-filled]="mPartidos.isActive" aria-hidden="true">sports_soccer</span>
+          <span class="font-label text-label-sm">Partidos</span>
+        </a>
+
+        <a
+          routerLink="/equipos"
+          routerLinkActive
+          #mEquipos="routerLinkActive"
+          [attr.aria-current]="mEquipos.isActive ? 'page' : null"
+          class="flex flex-col items-center justify-center gap-0.5 transition-colors duration-state-change"
+          [ngClass]="mEquipos.isActive ? 'text-primary' : 'text-on-surface-variant'"
+        >
+          <span class="material-symbols-outlined text-[20px]" [class.icon-filled]="mEquipos.isActive" aria-hidden="true">shield</span>
+          <span class="font-label text-label-sm">Equipos</span>
+        </a>
+
+        <a
+          routerLink="/estadisticas"
+          routerLinkActive
+          #mStats="routerLinkActive"
+          [attr.aria-current]="mStats.isActive ? 'page' : null"
+          class="flex flex-col items-center justify-center gap-0.5 transition-colors duration-state-change"
+          [ngClass]="mStats.isActive ? 'text-primary' : 'text-on-surface-variant'"
+        >
+          <span class="material-symbols-outlined text-[20px]" [class.icon-filled]="mStats.isActive" aria-hidden="true">bar_chart</span>
+          <span class="font-label text-label-sm">Stats</span>
+        </a>
+
+        <a
+          routerLink="/mapas-calor"
+          routerLinkActive
+          #mCalor="routerLinkActive"
+          [attr.aria-current]="mCalor.isActive ? 'page' : null"
+          class="flex flex-col items-center justify-center gap-0.5 transition-colors duration-state-change"
+          [ngClass]="mCalor.isActive ? 'text-primary' : 'text-on-surface-variant'"
+        >
+          <span class="material-symbols-outlined text-[20px]" [class.icon-filled]="mCalor.isActive" aria-hidden="true">local_fire_department</span>
+          <span class="font-label text-label-sm">Calor</span>
+        </a>
+      </nav>
     </div>
   `,
 })
@@ -54,22 +166,29 @@ export class AppShellComponent implements OnInit {
   constructor(
     private readonly auth: AuthService,
     private readonly router: Router,
+    readonly theme: ThemeService,
   ) {}
+
+  toggleTheme(): void {
+    this.theme.toggle();
+  }
 
   ngOnInit(): void {
     const current = this.auth.currentUser();
     if (current) {
-      this.username = current.username;
+      this.username = current.displayName || current.username;
       return;
     }
     this.auth.me().subscribe({
       next: (user) => {
         this.auth.setCurrentUser(user);
-        this.username = user.username;
+        this.username = user.displayName || user.username;
       },
-      error: () => {
-        this.auth.logout();
-        void this.router.navigateByUrl('/login');
+      error: (err: { status?: number }) => {
+        if (err?.status === 401 || err?.status === 403) {
+          this.auth.logout();
+          void this.router.navigateByUrl('/login');
+        }
       },
     });
   }

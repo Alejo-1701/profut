@@ -1,4 +1,4 @@
-import { Controller, Get, Param, ParseIntPipe, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { FootballService } from './football.service';
 
@@ -7,9 +7,15 @@ import { FootballService } from './football.service';
 export class FootballController {
   constructor(private readonly footballService: FootballService) {}
 
+  @Get('leagues')
+  getLeagues() {
+    return this.footballService.getLeagues();
+  }
+
   @Get('matches')
-  getMatches() {
-    return this.footballService.getMatches();
+  getMatches(@Query('leagueId') leagueId?: string) {
+    const parsed = leagueId ? Number(leagueId) : undefined;
+    return this.footballService.getMatches(Number.isFinite(parsed) ? parsed : undefined);
   }
 
   @Get('matches/:id')
@@ -18,22 +24,42 @@ export class FootballController {
   }
 
   @Get('teams')
-  getTeams() {
-    return this.footballService.getTeams();
+  getTeams(@Query('leagueId') leagueId?: string) {
+    const parsed = leagueId ? Number(leagueId) : undefined;
+    return this.footballService.getTeams(Number.isFinite(parsed) ? parsed : undefined);
+  }
+
+  @Get('teams/:teamId/matches')
+  getTeamMatches(@Param('teamId', ParseIntPipe) teamId: number) {
+    return this.footballService.getTeamMatches(teamId);
   }
 
   @Get('stats')
-  getStats() {
-    return this.footballService.getStats();
+  getStats(@Query('leagueId') leagueId?: string) {
+    const parsed = leagueId ? Number(leagueId) : undefined;
+    return this.footballService.getStats(Number.isFinite(parsed) ? parsed : undefined);
   }
 
   @Get('heatmaps')
-  getHeatmaps() {
-    return this.footballService.getHeatmaps();
+  getHeatmaps(@Query('matchId') matchId?: string) {
+    const parsed = matchId ? Number(matchId) : undefined;
+    return this.footballService.getHeatmaps(Number.isFinite(parsed) ? parsed : undefined);
   }
 
   @Get('heatmaps/:playerId')
-  getHeatmapByPlayer(@Param('playerId', ParseIntPipe) playerId: number) {
-    return this.footballService.getHeatmapByPlayer(playerId);
+  getHeatmapByPlayer(
+    @Param('playerId', ParseIntPipe) playerId: number,
+    @Query('matchId') matchId?: string,
+  ) {
+    const parsed = matchId ? Number(matchId) : undefined;
+    return this.footballService.getHeatmapByPlayer(
+      playerId,
+      Number.isFinite(parsed) ? parsed : undefined,
+    );
+  }
+
+  @Get('players/:playerId')
+  getPlayerById(@Param('playerId', ParseIntPipe) playerId: number) {
+    return this.footballService.getPlayerById(playerId);
   }
 }
