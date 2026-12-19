@@ -254,7 +254,7 @@ export class ForgotPasswordPage {
         this.loading = false;
         if (err?.status === 0) {
           this.errorMessage =
-            'No se pudo conectar con la API (http://localhost:3001). Verifica que el backend esté corriendo.';
+            'No se pudo conectar con el servidor. Si está despertando en producción, espera unos segundos e intenta de nuevo.';
           return;
         }
         const msg = err?.error?.message;
@@ -292,7 +292,7 @@ export class ForgotPasswordPage {
         this.loading = false;
         if (err?.status === 0) {
           this.errorMessage =
-            'No se pudo conectar con la API (http://localhost:3001). Verifica que el backend esté corriendo.';
+            'No se pudo conectar con el servidor. Si está despertando en producción, espera unos segundos e intenta de nuevo.';
           return;
         }
         const msg = err?.error?.message;
