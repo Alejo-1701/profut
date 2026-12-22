@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Post,
   Req,
   UseGuards,
@@ -22,6 +23,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Get('config')
+  @Header('Cache-Control', 'public, max-age=300')
   getConfig() {
     return this.authService.getAuthConfig();
   }

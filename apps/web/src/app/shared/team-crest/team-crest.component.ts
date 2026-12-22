@@ -16,6 +16,7 @@ import { Component, Input, OnChanges } from '@angular/core';
         [src]="logoUrl"
         [alt]="name || abbr"
         loading="lazy"
+        decoding="async"
         (error)="imgFailed = true"
         class="h-full w-full object-contain p-0.5"
       />
