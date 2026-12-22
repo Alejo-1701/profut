@@ -8,6 +8,7 @@ import {
   MatchListItem,
   MatchPlayer,
   PlayerDetailResponse,
+  PlayerDirectoryItem,
   PlayerProfileDetail,
   StandingRow,
   StatsResponse,
@@ -535,6 +536,202 @@ export class FootballDataClient {
       xgTable,
       leaders,
     };
+  }
+
+  private normalizeText(value: string): string {
+    return value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  private playerDirectoryFromSquad(
+    team: Record<string, unknown>,
+    leagueName: string | undefined,
+    scorersIndex: Map<number, { goals: number; assists: number; playedMatches: number }>,
+  ): PlayerDirectoryItem[] {
+    const teamIdRaw = typeof team.id === 'number' ? team.id : null;
+    const teamName = typeof team.name === 'string' ? team.name : 'Equipo';
+    const teamLogoUrl = typeof team.crest === 'string' ? team.crest : undefined;
+    const squad = Array.isArray(team.squad) ? (team.squad as Array<Record<string, unknown>>) : [];
+
+    return squad.flatMap((p) => {
+      const rawId = typeof p.id === 'number' ? p.id : null;
+      const name = typeof p.name === 'string' ? p.name.trim() : '';
+      if (!rawId || !name) return [];
+      const scorer = scorersIndex.get(rawId);
+      return [
+        {
+          id: this.encodeId(rawId),
+          name,
+          teamId: teamIdRaw ? this.encodeId(teamIdRaw) : undefined,
+          teamName,
+          teamLogoUrl,
+          leagueName,
+          position: this.translatePosition(typeof p.position === 'string' ? p.position : undefined),
+          nationality: typeof p.nationality === 'string' ? p.nationality : undefined,
+          age: this.computeAge(typeof p.dateOfBirth === 'string' ? p.dateOfBirth : undefined),
+          jerseyNumber: typeof p.shirtNumber === 'number' ? p.shirtNumber : undefined,
+          goals: scorer?.goals,
+          assists: scorer?.assists,
+          appearances: scorer?.playedMatches,
+          source: 'football-data' as const,
+        },
+      ];
+    });
+  }
+
+  private async getScorersIndex(code: string): Promise<Map<number, { goals: number; assists: number; playedMatches: number }>> {
+    const body = await this.request(`/competitions/${code}/scorers?limit=50`, STANDINGS_CACHE_TTL_MS);
+    const rawScorers = Array.isArray(body?.scorers)
+      ? (body!.scorers as Array<Record<string, unknown>>)
+      : [];
+    const index = new Map<number, { goals: number; assists: number; playedMatches: number }>();
+    for (const entry of rawScorers) {
+      const playerObj = this.asRecord(entry.player);
+      const pid = typeof playerObj?.id === 'number' ? playerObj.id : null;
+      if (!pid) continue;
+      index.set(pid, {
+        goals: typeof entry.goals === 'number' ? entry.goals : 0,
+        assists: typeof entry.assists === 'number' ? entry.assists : 0,
+        playedMatches: typeof entry.playedMatches === 'number' ? entry.playedMatches : 0,
+      });
+    }
+    return index;
+  }
+
+  async getPlayersByLeague(
+    leagueId?: number,
+    teamId?: number,
+    query?: string,
+  ): Promise<{
+    leagues: LeagueSummary[];
+    selectedLeagueId: number | null;
+    teams: Array<{ id: number; name: string; logoUrl?: string }>;
+    players: PlayerDirectoryItem[];
+  } | null> {
+    if (!this.isConfigured()) return null;
+
+    const leagues = (await this.getLeagues()) ?? [];
+    if (leagues.length === 0) return null;
+
+    const selected =
+      (leagueId ? leagues.find((l) => l.id === leagueId) : undefined) ??
+      leagues.find((l) => l.id === 2021) ??
+      leagues[0];
+    const meta = COMPETITION_BY_ID.get(selected.id);
+    if (!meta) return null;
+
+    const [teamsBody, scorersIndex] = await Promise.all([
+      this.request(`/competitions/${meta.code}/teams`, STANDINGS_CACHE_TTL_MS),
+      this.getScorersIndex(meta.code),
+    ]);
+    const rawTeams = Array.isArray(teamsBody?.teams)
+      ? (teamsBody!.teams as Array<Record<string, unknown>>)
+      : [];
+    if (rawTeams.length === 0) return null;
+
+    const teams = rawTeams.flatMap((t) => {
+      const idRaw = typeof t.id === 'number' ? t.id : null;
+      const name = typeof t.name === 'string' ? t.name : null;
+      if (!idRaw || !name) return [];
+      return [{ id: this.encodeId(idRaw), name, logoUrl: typeof t.crest === 'string' ? t.crest : undefined }];
+    });
+
+    const normalizedQuery = query ? this.normalizeText(query) : '';
+    const targetTeamId = typeof teamId === 'number' ? teamId : undefined;
+
+    let players: PlayerDirectoryItem[] = [];
+    for (const team of rawTeams) {
+      const encodedTeamId = typeof team.id === 'number' ? this.encodeId(team.id) : undefined;
+      if (targetTeamId && encodedTeamId !== targetTeamId) continue;
+      players.push(...this.playerDirectoryFromSquad(team, selected.name, scorersIndex));
+    }
+
+    if (normalizedQuery) {
+      players = players.filter((p) => {
+        const hay = this.normalizeText(`${p.name} ${p.teamName} ${p.nationality ?? ''} ${p.position}`);
+        return hay.includes(normalizedQuery);
+      });
+    }
+
+    players.sort((a, b) => {
+      const ga = a.goals ?? -1;
+      const gb = b.goals ?? -1;
+      if (ga !== gb) return gb - ga;
+      return a.name.localeCompare(b.name);
+    });
+
+    return {
+      leagues,
+      selectedLeagueId: selected.id,
+      teams,
+      players,
+    };
+  }
+
+  async searchCachedSquads(query: string): Promise<PlayerDirectoryItem[]> {
+    const q = this.normalizeText(query);
+    if (!q || q.length < 2) return [];
+
+    const results: PlayerDirectoryItem[] = [];
+    const seen = new Set<number>();
+    const scorerIndexByCode = new Map<string, Map<number, { goals: number; assists: number; playedMatches: number }>>();
+
+    const collectFromTeamsBody = async (
+      code: string,
+      leagueName: string | undefined,
+      body: Record<string, unknown>,
+    ) => {
+      const rawTeams = Array.isArray(body?.teams)
+        ? (body.teams as Array<Record<string, unknown>>)
+        : [];
+      if (rawTeams.length === 0) return;
+      let scorers = scorerIndexByCode.get(code);
+      if (!scorers) {
+        scorers = await this.getScorersIndex(code);
+        scorerIndexByCode.set(code, scorers);
+      }
+      for (const team of rawTeams) {
+        for (const p of this.playerDirectoryFromSquad(team, leagueName, scorers)) {
+          if (seen.has(p.id)) continue;
+          const hay = this.normalizeText(`${p.name} ${p.teamName} ${p.nationality ?? ''}`);
+          if (!hay.includes(q)) continue;
+          seen.add(p.id);
+          results.push(p);
+        }
+      }
+    };
+
+    // 1) Scan in-memory cached /competitions/{code}/teams responses
+    for (const meta of TIER_ONE_COMPETITIONS) {
+      const cacheKey = `/competitions/${meta.code}/teams`;
+      const cached = this.getCached<Record<string, unknown>>(cacheKey);
+      if (cached) {
+        await collectFromTeamsBody(meta.code, meta.name, cached);
+      }
+    }
+
+    // 2) If cache had little coverage, fetch top leagues (limited) to improve hit rate
+    if (results.length < 5) {
+      const topCodes: Array<{ code: string; name: string }> = [
+        { code: 'PL', name: 'Premier League' },
+        { code: 'PD', name: 'La Liga' },
+        { code: 'CL', name: 'UEFA Champions League' },
+      ];
+      for (const top of topCodes) {
+        if (results.length >= 20) break;
+        const cacheKey = `/competitions/${top.code}/teams`;
+        if (this.getCached<Record<string, unknown>>(cacheKey)) continue;
+        const body = await this.request(cacheKey, STANDINGS_CACHE_TTL_MS);
+        if (body) {
+          await collectFromTeamsBody(top.code, top.name, body);
+        }
+      }
+    }
+
+    return results.slice(0, 40);
   }
 
   async getPlayerById(encodedOrRawPlayerId: number): Promise<PlayerDetailResponse | null> {

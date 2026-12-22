@@ -59,14 +59,14 @@ import { FavoritesService } from '../shared/favorites/favorites.service';
                 Estadísticas
               </a>
               <a
-                routerLink="/mapas-calor"
+                routerLink="/jugadores"
                 routerLinkActive
                 #dCalor="routerLinkActive"
                 [attr.aria-current]="dCalor.isActive ? 'page' : null"
                 class="rounded-full px-gutter-md py-gutter-xs font-label text-label-lg transition-colors duration-state-change"
                 [ngClass]="dCalor.isActive ? 'bg-surface-container-high text-on-surface' : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low'"
               >
-                Mapas de calor
+                Jugadores
               </a>
             </nav>
           </div>
@@ -204,15 +204,15 @@ import { FavoritesService } from '../shared/favorites/favorites.service';
         </a>
 
         <a
-          routerLink="/mapas-calor"
+          routerLink="/jugadores"
           routerLinkActive
           #mCalor="routerLinkActive"
           [attr.aria-current]="mCalor.isActive ? 'page' : null"
           class="flex flex-col items-center justify-center gap-0.5 transition-colors duration-state-change"
           [ngClass]="mCalor.isActive ? 'text-primary' : 'text-on-surface-variant'"
         >
-          <span class="material-symbols-outlined text-[20px]" [class.icon-filled]="mCalor.isActive" aria-hidden="true">local_fire_department</span>
-          <span class="font-label text-label-sm">Calor</span>
+          <span class="material-symbols-outlined text-[20px]" [class.icon-filled]="mCalor.isActive" aria-hidden="true">groups</span>
+          <span class="font-label text-label-sm">Jugadores</span>
         </a>
       </nav>
     </div>

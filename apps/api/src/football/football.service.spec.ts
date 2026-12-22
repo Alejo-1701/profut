@@ -615,4 +615,225 @@ describe('FootballService', () => {
     const totalPct = detail.heatmap.zones.reduce((sum, z) => sum + z.percent, 0);
     expect(totalPct).toBe(100);
   });
+
+  it('returns hybrid player directory search results and dedupes by normalized name', async () => {
+    const configAll = {
+      get: jest.fn((key: string, def?: string) => {
+        const values: Record<string, string> = {
+          SPORTMONKS_API_TOKEN: 'sm-token',
+          SPORTMONKS_BASE_URL: 'https://api.sportmonks.com/v3/football',
+          FOOTBALL_DATA_API_KEY: 'fd-token',
+          FOOTBALL_DATA_BASE_URL: 'https://api.football-data.org/v4',
+          API_FOOTBALL_KEY: 'af-token',
+          API_FOOTBALL_BASE_URL: 'https://v3.football.api-sports.io',
+        };
+        return values[key] ?? def;
+      }),
+    } as unknown as ConfigService;
+    const svc = new FootballService(configAll);
+
+    const fetchMock = jest.fn().mockImplementation(async (url: string) => {
+      // SportMonks player search
+      if (url.includes('api.sportmonks.com') && url.includes('/players/search/haaland')) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                id: 5001,
+                display_name: 'Erling Haaland',
+                image_path: 'https://cdn.sportmonks.com/haaland.png',
+                date_of_birth: '2000-07-21',
+                position: { name: 'Attacker' },
+                nationality: { name: 'Norway' },
+                teams: [{ jersey_number: 9, team: { id: 9, name: 'Manchester City', image_path: 'mci.png' } }],
+              },
+            ],
+          }),
+        };
+      }
+      // Football-Data competitions/teams (cached squads search may fetch top leagues)
+      if (url.includes('api.football-data.org') && url.includes('/competitions/PL/teams')) {
+        return {
+          ok: true,
+          json: async () => ({
+            teams: [
+              {
+                id: 65,
+                name: 'Manchester City',
+                crest: 'city.png',
+                squad: [
+                  { id: 825, name: 'Erling Haaland', position: 'Offence', dateOfBirth: '2000-07-21', nationality: 'Norway', shirtNumber: 9 },
+                ],
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes('api.football-data.org') && url.includes('/competitions/PL/scorers')) {
+        return { ok: true, json: async () => ({ scorers: [{ player: { id: 825 }, goals: 18, assists: 5, playedMatches: 20 }] }) };
+      }
+      if (url.includes('api.football-data.org') && url.includes('/competitions/')) {
+        // other competition teams/scorers return empty
+        if (url.includes('/teams')) return { ok: true, json: async () => ({ teams: [] }) };
+        if (url.includes('/scorers')) return { ok: true, json: async () => ({ scorers: [] }) };
+        return { ok: true, json: async () => ({ competitions: [] }) };
+      }
+      // API-Football player profile search
+      if (url.includes('api-sports.io') && url.includes('/players/profiles?search=haaland')) {
+        return {
+          ok: true,
+          json: async () => ({
+            response: [
+              { player: { id: 1100, firstname: 'Erling', lastname: 'Haaland', age: 25, nationality: 'Norway', photo: 'af-haaland.png' } },
+            ],
+          }),
+        };
+      }
+      // SportMonks leagues (used by getLeagues inside directory)
+      if (url.includes('api.sportmonks.com') && url.includes('/leagues?')) {
+        return { ok: true, json: async () => ({ data: [{ id: 8, name: 'Premier League', short_code: 'PL', country: { name: 'England' } }] }) };
+      }
+      // Football-Data leagues list
+      if (url.includes('api.football-data.org') && url.endsWith('/competitions')) {
+        return { ok: true, json: async () => ({ competitions: [] }) };
+      }
+      return { ok: true, json: async () => ({ data: [], response: [] }) };
+    });
+    (globalThis as unknown as { fetch: unknown }).fetch = fetchMock;
+
+    const result = await svc.getPlayersDirectory({ q: 'haaland' });
+
+    expect(result.query).toBe('haaland');
+    expect(result.players.length).toBeGreaterThan(0);
+    // Deduped: only one Haaland
+    const haalandEntries = result.players.filter((p) => p.name.toLowerCase().includes('haaland'));
+    expect(haalandEntries.length).toBe(1);
+    // Richest record should keep SportMonks identity but merge football-data stats/photo/team
+    const haaland = haalandEntries[0];
+    expect(haaland.name).toBe('Erling Haaland');
+    expect(haaland.photoUrl).toBeTruthy();
+    expect(haaland.teamName).toContain('Manchester');
+    expect(['hybrid', 'sportmonks']).toContain(result.source);
+  });
+
+  it('returns league player directory explorer from football-data squads', async () => {
+    const configFd = {
+      get: jest.fn((key: string, def?: string) => {
+        const values: Record<string, string> = {
+          FOOTBALL_DATA_API_KEY: 'fd-token',
+          FOOTBALL_DATA_BASE_URL: 'https://api.football-data.org/v4',
+          SPORTMONKS_API_TOKEN: '',
+          API_FOOTBALL_KEY: '',
+        };
+        return values[key] ?? def;
+      }),
+    } as unknown as ConfigService;
+    const svc = new FootballService(configFd);
+
+    const fetchMock = jest.fn().mockImplementation(async (url: string) => {
+      if (url.includes('/competitions/PL/teams')) {
+        return {
+          ok: true,
+          json: async () => ({
+            teams: [
+              {
+                id: 57,
+                name: 'Arsenal FC',
+                crest: 'ars.png',
+                squad: [
+                  { id: 1, name: 'Bukayo Saka', position: 'Right Winger', nationality: 'England', dateOfBirth: '2001-09-05', shirtNumber: 7 },
+                  { id: 2, name: 'Declan Rice', position: 'Defensive Midfield', nationality: 'England', dateOfBirth: '1999-01-14', shirtNumber: 41 },
+                ],
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes('/competitions/PL/scorers')) {
+        return { ok: true, json: async () => ({ scorers: [{ player: { id: 1 }, goals: 10, assists: 7, playedMatches: 22 }] }) };
+      }
+      if (url.includes('/competitions') && !url.includes('/teams') && !url.includes('/scorers') && !url.includes('/matches')) {
+        return {
+          ok: true,
+          json: async () => ({
+            competitions: [
+              { id: 2021, code: 'PL', name: 'Premier League', emblem: 'pl.png', area: { name: 'England' }, currentSeason: { startDate: '2025-08-01', endDate: '2026-05-31' } },
+            ],
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({}) };
+    });
+    (globalThis as unknown as { fetch: unknown }).fetch = fetchMock;
+
+    const result = await svc.getPlayersDirectory({ leagueId: 2021 });
+
+    expect(result.source).toBe('football-data');
+    expect(result.selectedLeagueId).toBe(2021);
+    expect(result.teams[0].name).toBe('Arsenal FC');
+    expect(result.players.length).toBe(2);
+    expect(result.players[0].name).toBe('Bukayo Saka'); // scorer first
+    expect(result.players[0].goals).toBe(10);
+  });
+
+  it('routes API-Football namespaced player ids and falls back to profile endpoint', async () => {
+    const configAf = {
+      get: jest.fn((key: string, def?: string) => {
+        const values: Record<string, string> = {
+          API_FOOTBALL_KEY: 'af-token',
+          API_FOOTBALL_BASE_URL: 'https://v3.football.api-sports.io',
+          SPORTMONKS_API_TOKEN: '',
+          FOOTBALL_DATA_API_KEY: '',
+        };
+        return values[key] ?? def;
+      }),
+    } as unknown as ConfigService;
+    const svc = new FootballService(configAf);
+
+    const fetchMock = jest.fn().mockImplementation(async (url: string) => {
+      if (url.includes('/players?id=1100')) {
+        // season-limited / no record
+        return { ok: true, json: async () => ({ response: [], errors: { plan: 'Free plans do not have access to this season, try from 2021 to 2023.' } }) };
+      }
+      if (url.includes('/players/profiles?player=1100')) {
+        return {
+          ok: true,
+          json: async () => ({
+            response: [
+              {
+                player: {
+                  id: 1100,
+                  firstname: 'Erling',
+                  lastname: 'Haaland',
+                  age: 25,
+                  birth: { date: '2000-07-21' },
+                  nationality: 'Norway',
+                  height: '194 cm',
+                  weight: '88 kg',
+                  photo: 'https://media.api-sports.io/football/players/1100.png',
+                },
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes('/transfers?player=1100')) {
+        return { ok: true, json: async () => ({ response: [] }) };
+      }
+      if (url.includes('/trophies?player=1100')) {
+        return { ok: true, json: async () => ({ response: [] }) };
+      }
+      return { ok: true, json: async () => ({ response: [] }) };
+    });
+    (globalThis as unknown as { fetch: unknown }).fetch = fetchMock;
+
+    const result = await svc.getPlayerById(800001100);
+
+    expect(result.source).toBe('api-football');
+    expect(result.player.id).toBe(800001100);
+    expect(result.player.name).toContain('Haaland');
+    expect(result.player.photoUrl).toContain('1100.png');
+    expect(result.player.nationality).toBe('Norway');
+  });
 });
