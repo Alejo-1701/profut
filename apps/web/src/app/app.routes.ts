@@ -50,10 +50,11 @@ export const routes: Routes = [
           import('./pages/stats/stats.page').then((m) => m.StatsPage),
       },
       {
-        path: 'mapas-calor',
+        path: 'jugadores',
         loadComponent: () =>
-          import('./pages/heatmaps/heatmaps.page').then((m) => m.HeatmapsPage),
+          import('./pages/players/players.page').then((m) => m.PlayersPage),
       },
+      { path: 'mapas-calor', redirectTo: 'jugadores', pathMatch: 'full' },
       {
         path: 'perfil',
         loadComponent: () =>

@@ -1,7 +1,7 @@
 {
   "name": "ProFut — Estadísticas y Análisis de Fútbol",
   "short_name": "ProFut",
-  "description": "Marcadores en vivo, tablas 2026/27, estadísticas y mapas de calor de fútbol.",
+  "description": "Marcadores en vivo, tablas 2026/27, estadísticas y consulta de jugadores de fútbol.",
   "theme_color": "#93000B",
   "background_color": "#121210",
   "display": "standalone",
@@ -99,10 +99,10 @@
       ]
     },
     {
-      "name": "Mapas de calor",
-      "short_name": "Calor",
-      "description": "Ver mapas de calor de jugadores",
-      "url": "/#/mapas-calor",
+      "name": "Jugadores",
+      "short_name": "Jugadores",
+      "description": "Buscar y explorar jugadores",
+      "url": "/#/jugadores",
       "icons": [
         {
           "src": "assets/icons/icon-96x96.png",

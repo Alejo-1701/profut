@@ -283,3 +283,30 @@ export interface HeatmapDetailResponse {
   source: DataSource;
   heatmap: HeatmapLayer;
 }
+
+export interface PlayerDirectoryItem {
+  id: number;
+  name: string;
+  teamId?: number;
+  teamName: string;
+  teamLogoUrl?: string;
+  leagueName?: string;
+  position: string;
+  nationality?: string;
+  age?: number;
+  jerseyNumber?: number;
+  photoUrl?: string;
+  goals?: number;
+  assists?: number;
+  appearances?: number;
+  source: DataSource;
+}
+
+export interface PlayersDirectoryResponse {
+  source: DataSource;
+  query: string;
+  leagues: LeagueSummary[];
+  selectedLeagueId: number | null;
+  teams: Array<{ id: number; name: string; logoUrl?: string }>;
+  players: PlayerDirectoryItem[];
+}
