@@ -23,11 +23,10 @@ import { ThemeService } from '../../shared/theme/theme.service';
       </button>
       <div class="w-full max-w-sm sm:max-w-md flex flex-col gap-gutter-md sm:gap-gutter-lg">
         <div class="flex flex-col items-center gap-gutter-xs text-center">
-          <img
-            src="assets/logo-profut.png"
-            alt="ProFut · Estadísticas, Análisis, Fútbol"
-            class="h-24 sm:h-28 w-auto object-contain drop-shadow-md"
-          />
+          <picture>
+            <source srcset="assets/logo-profut.webp" type="image/webp">
+            <img src="assets/logo-profut.png" alt="ProFut · Estadísticas, Análisis, Fútbol" width="256" height="222" fetchpriority="high" decoding="async" class="h-24 sm:h-28 w-auto object-contain drop-shadow-md" />
+          </picture>
           <p class="font-body text-body-sm text-on-surface-variant">
             <span class="sm:hidden">Estadísticas y mapas de calor de fútbol</span>
             <span class="hidden sm:inline">Análisis táctico, estadísticas y mapas de calor en tiempo real</span>
