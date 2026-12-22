@@ -374,8 +374,8 @@ type ProfileTab = 'leagues' | 'teams' | 'players';
             <div *ngIf="favorites.players().length === 0" class="rounded-lg bg-surface-container-low/70 border border-outline-variant/30 p-gutter-lg text-center">
               <p class="font-body text-body-md text-on-surface-variant">Aún no tienes jugadores favoritos.</p>
               <div class="mt-2 flex items-center justify-center gap-gutter-sm flex-wrap">
-                <a routerLink="/mapas-calor" class="inline-flex items-center gap-1 font-label text-label-lg text-primary hover:underline">
-                  <span>Ir a mapas de calor</span>
+                <a routerLink="/jugadores" class="inline-flex items-center gap-1 font-label text-label-lg text-primary hover:underline">
+                  <span>Explorar jugadores</span>
                   <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
                 </a>
                 <span class="text-on-surface-variant">·</span>

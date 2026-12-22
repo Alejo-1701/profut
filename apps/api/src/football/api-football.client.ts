@@ -10,6 +10,7 @@ import {
   MatchStat,
   PlayerClubRef,
   PlayerDetailResponse,
+  PlayerDirectoryItem,
   PlayerProfileDetail,
   PlayerSeasonRow,
   PlayerTransferRecord,
@@ -21,6 +22,7 @@ import {
   TeamProfile,
   TeamsResponse,
 } from './football.types';
+import { FOOTBALL_DATA_ID_OFFSET } from './football-data.client';
 
 type ApiFootballEnvelope = {
   response?: unknown;
@@ -60,6 +62,10 @@ const LEAGUE_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const FIXTURES_CACHE_TTL_MS = 5 * 60 * 1000;    // 5 minutes
 const STANDINGS_CACHE_TTL_MS = 15 * 60 * 1000;  // 15 minutes
 const ENTITY_CACHE_TTL_MS = 30 * 60 * 1000;     // 30 minutes
+const SEARCH_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (free plan quota)
+
+export const API_FOOTBALL_ID_OFFSET = 800_000_000;
+
 
 @Injectable()
 export class ApiFootballClient {
@@ -77,6 +83,20 @@ export class ApiFootballClient {
 
   isConfigured(): boolean {
     return this.apiKey.length > 0;
+  }
+
+  ownsEntityId(id: number): boolean {
+    return id >= API_FOOTBALL_ID_OFFSET && id < FOOTBALL_DATA_ID_OFFSET;
+  }
+
+  encodeId(rawId: number): number {
+    if (this.ownsEntityId(rawId)) return rawId;
+    if (rawId >= FOOTBALL_DATA_ID_OFFSET) return rawId;
+    return API_FOOTBALL_ID_OFFSET + rawId;
+  }
+
+  decodeId(id: number): number {
+    return this.ownsEntityId(id) ? id - API_FOOTBALL_ID_OFFSET : id;
   }
 
   private getCached<T>(key: string): T | null {
@@ -534,23 +554,93 @@ export class ApiFootballClient {
     };
   }
 
-  async getPlayerById(playerId: number): Promise<PlayerDetailResponse | null> {
+  async searchPlayers(query: string): Promise<PlayerDirectoryItem[]> {
+    const q = query.trim();
+    if (!this.isConfigured() || q.length < 2) return [];
+
+    const cacheKey = `mapped:players:search:${q.toLowerCase()}`;
+    const cached = this.getCached<PlayerDirectoryItem[]>(cacheKey);
+    if (cached) return cached;
+
+    const raw = await this.request(
+      `/players/profiles?search=${encodeURIComponent(q)}`,
+      SEARCH_CACHE_TTL_MS,
+    );
+    if (!raw || raw.length === 0) return [];
+
+    const players: PlayerDirectoryItem[] = raw.flatMap((entry) => {
+      const rec = this.asRecord(entry);
+      const p = this.asRecord(rec?.player) ?? rec;
+      if (!p) return [];
+      const rawId = typeof p.id === 'number' ? p.id : null;
+      if (!rawId) return [];
+
+      const firstname = typeof p.firstname === 'string' ? p.firstname.trim() : '';
+      const lastname = typeof p.lastname === 'string' ? p.lastname.trim() : '';
+      const fallbackName = typeof p.name === 'string' ? p.name.trim() : '';
+      const name = (firstname || lastname ? `${firstname} ${lastname}`.trim() : fallbackName) || fallbackName;
+      if (!name) return [];
+
+      const positionRaw = typeof p.position === 'string' ? p.position : undefined;
+      const birthObj = this.asRecord(p.birth);
+      const birthDate =
+        typeof p.birth === 'string'
+          ? p.birth
+          : typeof birthObj?.date === 'string'
+            ? birthObj.date
+            : undefined;
+
+      return [
+        {
+          id: this.encodeId(rawId),
+          name,
+          teamName: 'Club por confirmar',
+          position: this.translatePosition(positionRaw),
+          nationality: typeof p.nationality === 'string' ? p.nationality : undefined,
+          age: typeof p.age === 'number' ? p.age : this.computeAge(birthDate),
+          photoUrl: typeof p.photo === 'string' ? p.photo : undefined,
+          source: 'api-football' as const,
+        },
+      ];
+    });
+
+    const deduped = new Map<number, PlayerDirectoryItem>();
+    for (const p of players) {
+      if (!deduped.has(p.id)) deduped.set(p.id, p);
+    }
+    const result = Array.from(deduped.values()).slice(0, 40);
+    return this.setCached(cacheKey, result, SEARCH_CACHE_TTL_MS);
+  }
+
+  async getPlayerById(encodedOrRawId: number): Promise<PlayerDetailResponse | null> {
+    const rawPlayerId = this.decodeId(encodedOrRawId);
     const preferred = this.currentSeasonYear();
     const [playerResult, transfersRaw, trophiesRaw] = await Promise.all([
       this.requestSeasoned(
-        (season) => `/players?id=${playerId}&season=${season}`,
+        (season) => `/players?id=${rawPlayerId}&season=${season}`,
         preferred,
         ENTITY_CACHE_TTL_MS,
       ),
-      this.request(`/transfers?player=${playerId}`, ENTITY_CACHE_TTL_MS),
-      this.request(`/trophies?player=${playerId}`, ENTITY_CACHE_TTL_MS),
+      this.request(`/transfers?player=${rawPlayerId}`, ENTITY_CACHE_TTL_MS),
+      this.request(`/trophies?player=${rawPlayerId}`, ENTITY_CACHE_TTL_MS),
     ]);
     const playerRaw = playerResult.data;
     const season = playerResult.seasonUsed;
 
-    const rec = this.asRecord(playerRaw?.[0]);
-    const pObj = this.asRecord(rec?.player);
-    if (!pObj) return null;
+    let rec = this.asRecord(playerRaw?.[0]);
+    let pObj = this.asRecord(rec?.player);
+
+    // Free-plan / season-limited fallback: profiles endpoint always returns basic player info.
+    if (!pObj) {
+      const profileRaw = await this.request(
+        `/players/profiles?player=${rawPlayerId}`,
+        ENTITY_CACHE_TTL_MS,
+      );
+      const profileRec = this.asRecord(profileRaw?.[0]);
+      pObj = this.asRecord(profileRec?.player) ?? profileRec;
+      if (!pObj) return null;
+      rec = profileRec ?? { player: pObj };
+    }
 
     const birthObj = this.asRecord(pObj.birth);
     const statsArr = Array.isArray(rec?.statistics)
@@ -681,9 +771,15 @@ export class ApiFootballClient {
         ];
       });
 
+    const firstname = typeof pObj.firstname === 'string' ? pObj.firstname.trim() : '';
+    const lastname = typeof pObj.lastname === 'string' ? pObj.lastname.trim() : '';
+    const fullName = `${firstname} ${lastname}`.trim();
+    const resolvedName =
+      (typeof pObj.name === 'string' && pObj.name.trim()) || fullName || `Jugador ${rawPlayerId}`;
+
     const profile: PlayerProfileDetail = {
-      id: typeof pObj.id === 'number' ? pObj.id : playerId,
-      name: typeof pObj.name === 'string' ? pObj.name : `Jugador ${playerId}`,
+      id: this.encodeId(typeof pObj.id === 'number' ? pObj.id : rawPlayerId),
+      name: resolvedName,
       photoUrl: typeof pObj.photo === 'string' ? pObj.photo : undefined,
       nationality: typeof pObj.nationality === 'string' ? pObj.nationality : 'Internacional',
       dateOfBirth: typeof birthObj?.date === 'string' ? birthObj.date : undefined,
@@ -716,6 +812,19 @@ export class ApiFootballClient {
       F: 'DEL',
     };
     return map[raw] ?? raw;
+  }
+
+  private computeAge(dob?: string): number | undefined {
+    if (!dob || dob.length < 10) return undefined;
+    const birth = new Date(dob);
+    if (Number.isNaN(birth.getTime())) return undefined;
+    const now = new Date();
+    let age = now.getFullYear() - birth.getFullYear();
+    const monthDiff = now.getMonth() - birth.getMonth();
+    if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < birth.getDate())) {
+      age -= 1;
+    }
+    return age > 0 && age < 65 ? age : undefined;
   }
 
   private mapStatus(statusObj: Record<string, unknown> | null, time: string): string {

@@ -58,6 +58,21 @@ export class FootballController {
     );
   }
 
+  @Get('players')
+  getPlayers(
+    @Query('q') q?: string,
+    @Query('leagueId') leagueId?: string,
+    @Query('teamId') teamId?: string,
+  ) {
+    const parsedLeagueId = leagueId ? Number(leagueId) : undefined;
+    const parsedTeamId = teamId ? Number(teamId) : undefined;
+    return this.footballService.getPlayersDirectory({
+      q: typeof q === 'string' ? q : undefined,
+      leagueId: Number.isFinite(parsedLeagueId) ? parsedLeagueId : undefined,
+      teamId: Number.isFinite(parsedTeamId) ? parsedTeamId : undefined,
+    });
+  }
+
   @Get('players/:playerId')
   getPlayerById(@Param('playerId', ParseIntPipe) playerId: number) {
     return this.footballService.getPlayerById(playerId);

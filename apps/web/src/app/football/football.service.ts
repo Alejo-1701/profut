@@ -8,6 +8,7 @@ import {
   MatchDetail,
   MatchesResponse,
   PlayerDetailResponse,
+  PlayersDirectoryResponse,
   StatsResponse,
   TeamMatchesResponse,
   TeamsResponse,
@@ -58,6 +59,17 @@ export class FootballService {
     const query = matchId ? `?matchId=${matchId}` : '';
     return this.http.get<HeatmapDetailResponse>(
       `${this.apiUrl}/football/heatmaps/${playerId}${query}`,
+    );
+  }
+
+  getPlayers(params?: { q?: string; leagueId?: number; teamId?: number }): Observable<PlayersDirectoryResponse> {
+    const search = new URLSearchParams();
+    if (params?.q?.trim()) search.set('q', params.q.trim());
+    if (typeof params?.leagueId === 'number') search.set('leagueId', String(params.leagueId));
+    if (typeof params?.teamId === 'number') search.set('teamId', String(params.teamId));
+    const query = search.toString();
+    return this.http.get<PlayersDirectoryResponse>(
+      `${this.apiUrl}/football/players${query ? `?${query}` : ''}`,
     );
   }
 

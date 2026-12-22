@@ -24,8 +24,10 @@ import {
   MatchStat,
   PlayerClubRef,
   PlayerDetailResponse,
+  PlayerDirectoryItem,
   PlayerProfileDetail,
   PlayerSeasonRow,
+  PlayersDirectoryResponse,
   PlayerTransferRecord,
   PlayerTrophyRecord,
   StandingRow,
@@ -766,13 +768,261 @@ export class FootballService {
     return { source: 'fallback', heatmap };
   }
 
+  private normalizeLookup(value: string): string {
+    return value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  private playerDirectoryScore(player: PlayerDirectoryItem, query: string): number {
+    const q = this.normalizeLookup(query);
+    const name = this.normalizeLookup(player.name);
+    let score = 0;
+    if (name === q) score += 100;
+    else if (name.startsWith(q)) score += 60;
+    else if (name.includes(q)) score += 30;
+    if (player.photoUrl) score += 5;
+    if (player.teamName && player.teamName !== 'Club por confirmar') score += 8;
+    if (player.goals !== undefined) score += 6;
+    if (player.assists !== undefined) score += 3;
+    if (player.source === 'sportmonks') score += 4;
+    if (player.source === 'football-data') score += 2;
+    return score;
+  }
+
+  private dedupeDirectoryPlayers(players: PlayerDirectoryItem[], query: string): PlayerDirectoryItem[] {
+    const byKey = new Map<string, PlayerDirectoryItem>();
+    for (const player of players) {
+      const key = this.normalizeLookup(player.name);
+      if (!key) continue;
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, player);
+        continue;
+      }
+      const existingScore = this.playerDirectoryScore(existing, query);
+      const nextScore = this.playerDirectoryScore(player, query);
+      if (nextScore > existingScore) {
+        byKey.set(key, { ...existing, ...player, id: player.id });
+        continue;
+      }
+      // Merge missing fields into richer existing record
+      byKey.set(key, {
+        ...player,
+        ...existing,
+        id: existing.id,
+        photoUrl: existing.photoUrl ?? player.photoUrl,
+        teamId: existing.teamId ?? player.teamId,
+        teamName:
+          existing.teamName && existing.teamName !== 'Club por confirmar'
+            ? existing.teamName
+            : player.teamName,
+        teamLogoUrl: existing.teamLogoUrl ?? player.teamLogoUrl,
+        leagueName: existing.leagueName ?? player.leagueName,
+        position:
+          existing.position && existing.position !== 'Mediocampista'
+            ? existing.position
+            : player.position,
+        nationality: existing.nationality ?? player.nationality,
+        age: existing.age ?? player.age,
+        jerseyNumber: existing.jerseyNumber ?? player.jerseyNumber,
+        goals: existing.goals ?? player.goals,
+        assists: existing.assists ?? player.assists,
+        appearances: existing.appearances ?? player.appearances,
+      });
+    }
+
+    return Array.from(byKey.values())
+      .sort((a, b) => this.playerDirectoryScore(b, query) - this.playerDirectoryScore(a, query))
+      .slice(0, 40);
+  }
+
+  private mapSportmonksSearchPlayer(raw: Record<string, unknown>): PlayerDirectoryItem | null {
+    const id = typeof raw.id === 'number' ? raw.id : null;
+    const displayName =
+      (typeof raw.display_name === 'string' && raw.display_name.trim()) ||
+      (typeof raw.common_name === 'string' && raw.common_name.trim()) ||
+      (typeof raw.name === 'string' && raw.name.trim()) ||
+      '';
+    if (!id || !displayName) return null;
+
+    const positionObj = this.asRecord(raw.position);
+    const nationalityObj = this.asRecord(raw.nationality) ?? this.asRecord(raw.country);
+    const teamsRaw = Array.isArray(raw.teams) ? (raw.teams as Array<Record<string, unknown>>) : [];
+    const currentTeamEntry =
+      teamsRaw.find((t) => {
+        const pivot = this.asRecord(t.pivot);
+        return !pivot?.end_date || pivot?.end_date === null;
+      }) ?? teamsRaw[0];
+    const teamObj = this.asRecord(currentTeamEntry?.team) ?? this.asRecord(currentTeamEntry);
+
+    return {
+      id,
+      name: displayName,
+      teamId: typeof teamObj?.id === 'number' ? teamObj.id : undefined,
+      teamName: typeof teamObj?.name === 'string' ? teamObj.name : 'Club por confirmar',
+      teamLogoUrl: typeof teamObj?.image_path === 'string' ? teamObj.image_path : undefined,
+      position: this.translatePosition(typeof positionObj?.name === 'string' ? positionObj.name : undefined),
+      nationality: typeof nationalityObj?.name === 'string' ? nationalityObj.name : undefined,
+      age: this.computeAge(typeof raw.date_of_birth === 'string' ? raw.date_of_birth : undefined),
+      jerseyNumber:
+        typeof currentTeamEntry?.jersey_number === 'number'
+          ? currentTeamEntry.jersey_number
+          : typeof raw.jersey_number === 'number'
+            ? raw.jersey_number
+            : undefined,
+      photoUrl: typeof raw.image_path === 'string' ? raw.image_path : undefined,
+      source: 'sportmonks',
+    };
+  }
+
+  private async searchSportmonksPlayers(query: string): Promise<PlayerDirectoryItem[]> {
+    if (!this.hasToken()) return [];
+    const q = query.trim();
+    if (q.length < 2) return [];
+
+    const response = await this.fetchSportmonks(
+      `/players/search/${encodeURIComponent(q)}?per_page=25&include=position;nationality;teams.team`,
+    );
+    const raw = Array.isArray(response?.data) ? (response!.data as Array<Record<string, unknown>>) : [];
+    return raw.flatMap((item) => {
+      const mapped = this.mapSportmonksSearchPlayer(item);
+      return mapped ? [mapped] : [];
+    });
+  }
+
+  async getPlayersDirectory(params: {
+    q?: string;
+    leagueId?: number;
+    teamId?: number;
+  }): Promise<PlayersDirectoryResponse> {
+    const q = (params.q ?? '').trim();
+    const leagueId = typeof params.leagueId === 'number' && Number.isFinite(params.leagueId) ? params.leagueId : undefined;
+    const teamId = typeof params.teamId === 'number' && Number.isFinite(params.teamId) ? params.teamId : undefined;
+
+    // Global search mode
+    if (q.length >= 2) {
+      const [sportmonksPlayers, footballDataPlayers, apiFootballPlayers, footballDataLeague] =
+        await Promise.all([
+          this.searchSportmonksPlayers(q).catch(() => [] as PlayerDirectoryItem[]),
+          (this.footballData.isConfigured()
+            ? (leagueId
+                ? this.footballData.getPlayersByLeague(leagueId, teamId, q).then((r) => r?.players ?? [])
+                : this.footballData.searchCachedSquads(q))
+            : Promise.resolve([] as PlayerDirectoryItem[])
+          ).catch(() => [] as PlayerDirectoryItem[]),
+          (this.apiFootball.isConfigured()
+            ? this.apiFootball.searchPlayers(q)
+            : Promise.resolve([] as PlayerDirectoryItem[])
+          ).catch(() => [] as PlayerDirectoryItem[]),
+          (this.footballData.isConfigured() && leagueId
+            ? this.footballData.getPlayersByLeague(leagueId, teamId).catch(() => null)
+            : Promise.resolve(null)),
+        ]);
+
+      const merged = this.dedupeDirectoryPlayers(
+        [...sportmonksPlayers, ...footballDataPlayers, ...apiFootballPlayers],
+        q,
+      );
+
+      const leaguesRes = await this.getLeagues().catch(() => ({ source: 'fallback' as const, leagues: FALLBACK_LEAGUES }));
+      const source: DataSource =
+        sportmonksPlayers.length > 0 && (footballDataPlayers.length > 0 || apiFootballPlayers.length > 0)
+          ? 'hybrid'
+          : sportmonksPlayers.length > 0
+            ? 'sportmonks'
+            : footballDataPlayers.length > 0
+              ? 'football-data'
+              : apiFootballPlayers.length > 0
+                ? 'api-football'
+                : leaguesRes.source;
+
+      return {
+        source,
+        query: q,
+        leagues: leaguesRes.leagues,
+        selectedLeagueId: leagueId ?? footballDataLeague?.selectedLeagueId ?? null,
+        teams: footballDataLeague?.teams ?? [],
+        players: merged,
+      };
+    }
+
+    // Explorer mode (no query)
+    const smLeagues = await this.getSportmonksLeagues().catch(() => [] as LeagueSummary[]);
+    const excludedCodes = this.resolveExcludedFootballDataCodes(smLeagues);
+    const leaguesRes = await this.getLeagues().catch(() => ({ source: 'fallback' as const, leagues: FALLBACK_LEAGUES }));
+    const leagues = leaguesRes.leagues;
+    const selectedLeagueId =
+      (leagueId && leagues.some((l) => l.id === leagueId) ? leagueId : undefined) ??
+      leagues.find((l) => this.footballData.ownsLeagueId(l.id))?.id ??
+      leagues[0]?.id ??
+      null;
+
+    let players: PlayerDirectoryItem[] = [];
+    let teams: Array<{ id: number; name: string; logoUrl?: string }> = [];
+    let source: DataSource = leaguesRes.source;
+
+    if (selectedLeagueId && this.footballData.isConfigured() && this.footballData.ownsLeagueId(selectedLeagueId)) {
+      const fd = await this.footballData
+        .getPlayersByLeague(selectedLeagueId, teamId, undefined)
+        .catch(() => null);
+      if (fd) {
+        players = fd.players;
+        teams = fd.teams;
+        source = 'football-data';
+      }
+    } else if (selectedLeagueId && this.hasToken()) {
+      // SportMonks league explorer fallback: use top scorers endpoint from getStats + standings teams.
+      // Minimal and safe: fetch standings to list teams, no extra huge calls.
+      const teamsData = await this.getTeams(selectedLeagueId).catch(() => null);
+      if (teamsData) {
+        teams = (teamsData.featured ?? []).map((t) => ({ id: t.id, name: t.name, logoUrl: t.logoUrl }));
+        // no squad listing from sportmonks here (expensive) - keep players empty but UI will show teams/stats context
+        source = teamsData.source;
+      }
+    }
+
+    // Fallback local
+    if (!players.length && !teams.length && leagues.length === 0) {
+      return {
+        source: 'fallback',
+        query: '',
+        leagues: FALLBACK_LEAGUES,
+        selectedLeagueId: FALLBACK_LEAGUES[0]?.id ?? null,
+        teams: [],
+        players: [],
+      };
+    }
+
+    // Apply team filter if provided but data source didn't (SportMonks case)
+    if (teamId && players.length > 0) {
+      players = players.filter((p) => p.teamId === teamId);
+    }
+
+    return {
+      source,
+      query: '',
+      leagues,
+      selectedLeagueId,
+      teams,
+      players,
+    };
+  }
+
   async getPlayerById(playerId: number): Promise<PlayerDetailResponse> {
     if (this.footballData.isConfigured() && this.footballData.ownsEntityId(playerId)) {
       const fdPlayer = await this.footballData.getPlayerById(playerId);
       if (fdPlayer) return fdPlayer;
     }
 
-    if (this.hasToken() && !this.footballData.ownsEntityId(playerId)) {
+    if (this.apiFootball.isConfigured() && this.apiFootball.ownsEntityId(playerId)) {
+      const apiPlayer = await this.apiFootball.getPlayerById(playerId);
+      if (apiPlayer) return apiPlayer;
+    }
+
+    if (this.hasToken()) {
       const include =
         'country;nationality;position;detailedPosition;teams.team;transfers.fromTeam;transfers.toTeam;transfers.type;trophies.league;trophies.season;trophies.trophy;statistics.details.type;statistics.season.league;metadata.type';
       const remote = await this.fetchSportmonks(`/players/${playerId}?include=${include}`);
@@ -785,7 +1035,8 @@ export class FootballService {
       }
     }
 
-    if (!this.hasPrimaryProvider() && this.apiFootball.isConfigured()) {
+    // Last-resort: try API-Football for unknown ids when configured
+    if (this.apiFootball.isConfigured()) {
       const apiPlayer = await this.apiFootball.getPlayerById(playerId);
       if (apiPlayer) return apiPlayer;
     }
