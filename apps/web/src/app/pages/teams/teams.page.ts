@@ -6,6 +6,7 @@ import { FootballService } from '../../football/football.service';
 import { LeagueSummary, StandingRow, TeamCard } from '../../football/football.models';
 import { LeaguePickerComponent } from '../../shared/league-picker/league-picker.component';
 import { TeamCrestComponent } from '../../shared/team-crest/team-crest.component';
+import { FavoritesService } from '../../shared/favorites/favorites.service';
 
 @Component({
   selector: 'app-teams-page',
@@ -55,12 +56,29 @@ import { TeamCrestComponent } from '../../shared/team-crest/team-crest.component
       <ng-container *ngIf="!loading && !error">
         <!-- Featured Club Cards Grid (2 cols mobile, 4 cols desktop) -->
         <section aria-label="Clubes destacados" class="grid grid-cols-2 lg:grid-cols-4 gap-gutter-sm md:gap-gutter-md items-stretch">
-          <button
+          <div
             *ngFor="let team of featuredCards(); let i = index"
-            type="button"
-            (click)="openTeam(team.id)"
-            class="text-left bg-surface-container-lowest hover:bg-surface-container-low rounded-lg p-gutter-md md:p-gutter-lg shadow-sm border border-outline-variant/40 hover:border-primary/50 flex flex-col justify-between gap-gutter-xs md:gap-gutter-md h-full transition-colors duration-state-change"
+            class="relative bg-surface-container-lowest hover:bg-surface-container-low rounded-lg shadow-sm border border-outline-variant/40 hover:border-primary/50 h-full transition-colors duration-state-change"
           >
+            <button
+              type="button"
+              (click)="toggleTeamFavorite($event, team)"
+              class="absolute top-2 right-2 z-10 inline-flex items-center justify-center w-8 h-8 rounded-full bg-surface-container-lowest/90 hover:bg-surface-container-high border border-outline-variant/40 transition-colors duration-state-change"
+              [attr.aria-label]="isTeamFavorite(team.id) ? 'Quitar equipo favorito' : 'Guardar equipo favorito'"
+              [attr.title]="isTeamFavorite(team.id) ? 'Quitar de favoritos' : 'Guardar en favoritos'"
+            >
+              <span
+                class="material-symbols-outlined text-[18px]"
+                [class.icon-filled]="isTeamFavorite(team.id)"
+                [ngClass]="isTeamFavorite(team.id) ? 'text-primary' : 'text-on-surface-variant'"
+                aria-hidden="true"
+              >star</span>
+            </button>
+            <button
+              type="button"
+              (click)="openTeam(team.id)"
+              class="w-full h-full text-left p-gutter-md md:p-gutter-lg flex flex-col justify-between gap-gutter-xs md:gap-gutter-md"
+            >
             <!-- Mobile Card Layout -->
             <div class="flex md:hidden items-center justify-between">
               <app-team-crest
@@ -112,7 +130,8 @@ import { TeamCrestComponent } from '../../shared/team-crest/team-crest.component
             <span class="font-body text-body-sm text-primary pt-gutter-xs border-t border-outline-variant/30">
               Ver partidos →
             </span>
-          </button>
+            </button>
+          </div>
         </section>
 
         <!-- Standings Table Section -->
@@ -179,6 +198,20 @@ import { TeamCrestComponent } from '../../shared/team-crest/team-crest.component
                         [tone]="row.position === 1 ? 'primary' : (row.position === 2 ? 'secondary' : 'neutral')"
                       ></app-team-crest>
                       <span class="font-label text-label-lg text-on-surface">{{ row.teamName }}</span>
+                      <button
+                        type="button"
+                        (click)="toggleStandingFavorite($event, row)"
+                        class="inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-surface-container-high transition-colors duration-state-change"
+                        [attr.aria-label]="isTeamFavorite(row.teamId) ? 'Quitar equipo favorito' : 'Guardar equipo favorito'"
+                        [attr.title]="isTeamFavorite(row.teamId) ? 'Quitar de favoritos' : 'Guardar en favoritos'"
+                      >
+                        <span
+                          class="material-symbols-outlined text-[16px]"
+                          [class.icon-filled]="isTeamFavorite(row.teamId)"
+                          [ngClass]="isTeamFavorite(row.teamId) ? 'text-primary' : 'text-on-surface-variant'"
+                          aria-hidden="true"
+                        >star</span>
+                      </button>
                     </div>
                   </td>
                   <td class="px-gutter-md py-gutter-sm text-right">
@@ -222,19 +255,18 @@ import { TeamCrestComponent } from '../../shared/team-crest/team-crest.component
 
           <!-- Mobile Standings List -->
           <div class="md:hidden bg-surface-container-lowest rounded-lg border border-outline-variant/40 shadow-sm overflow-hidden">
-            <div class="bg-surface-container-low px-gutter-md py-gutter-sm border-b border-outline-variant/40 grid grid-cols-[24px_1fr_42px_48px_42px] gap-gutter-xs items-center">
+            <div class="bg-surface-container-low px-gutter-md py-gutter-sm border-b border-outline-variant/40 grid grid-cols-[24px_1fr_36px_44px_36px_32px] gap-gutter-xs items-center">
               <span class="font-label text-label-sm text-on-surface-variant">#</span>
               <span class="font-label text-label-sm text-on-surface-variant">Equipo</span>
               <span class="font-label text-label-sm text-on-surface-variant text-right">PJ</span>
               <span class="font-label text-label-sm text-on-surface-variant text-right">DG</span>
               <span class="font-label text-label-sm text-on-surface-variant text-right">Pts</span>
+              <span class="font-label text-label-sm text-on-surface-variant text-right">Fav</span>
             </div>
             <div class="divide-y divide-outline-variant/30">
-              <button
+              <div
                 *ngFor="let row of filteredStandings()"
-                type="button"
-                (click)="openTeam(row.teamId)"
-                class="w-full text-left px-gutter-md py-gutter-sm grid grid-cols-[24px_1fr_42px_48px_42px] gap-gutter-xs items-center hover:bg-surface-container-low active:bg-surface-container-high transition-colors duration-state-change"
+                class="w-full px-gutter-md py-gutter-sm grid grid-cols-[24px_1fr_36px_44px_36px_32px] gap-gutter-xs items-center hover:bg-surface-container-low transition-colors duration-state-change"
               >
                 <span
                   class="font-stat text-stat-md tabular-nums"
@@ -242,7 +274,7 @@ import { TeamCrestComponent } from '../../shared/team-crest/team-crest.component
                 >
                   {{ row.position }}
                 </span>
-                <div class="flex items-center gap-gutter-xs min-w-0">
+                <button type="button" (click)="openTeam(row.teamId)" class="flex items-center gap-gutter-xs min-w-0 text-left">
                   <app-team-crest
                     [logoUrl]="row.logoUrl"
                     [abbr]="row.crest"
@@ -251,7 +283,7 @@ import { TeamCrestComponent } from '../../shared/team-crest/team-crest.component
                     [tone]="row.position === 1 ? 'primary' : (row.position === 2 ? 'secondary' : 'neutral')"
                   ></app-team-crest>
                   <span class="font-label text-label-lg text-on-surface truncate">{{ row.teamName }}</span>
-                </div>
+                </button>
                 <span class="font-stat text-stat-sm text-on-surface-variant text-right tabular-nums">{{ row.played }}</span>
                 <span class="font-stat text-stat-sm text-on-surface text-right tabular-nums">{{ formatDiff(row.goalsFor - row.goalsAgainst) }}</span>
                 <span
@@ -260,7 +292,21 @@ import { TeamCrestComponent } from '../../shared/team-crest/team-crest.component
                 >
                   {{ row.points }}
                 </span>
-              </button>
+                <button
+                  type="button"
+                  (click)="toggleStandingFavorite($event, row)"
+                  class="inline-flex items-center justify-center w-8 h-8 rounded-full hover:bg-surface-container-high transition-colors duration-state-change justify-self-end"
+                  [attr.aria-label]="isTeamFavorite(row.teamId) ? 'Quitar equipo favorito' : 'Guardar equipo favorito'"
+                  [attr.title]="isTeamFavorite(row.teamId) ? 'Quitar de favoritos' : 'Guardar en favoritos'"
+                >
+                  <span
+                    class="material-symbols-outlined text-[18px]"
+                    [class.icon-filled]="isTeamFavorite(row.teamId)"
+                    [ngClass]="isTeamFavorite(row.teamId) ? 'text-primary' : 'text-on-surface-variant'"
+                    aria-hidden="true"
+                  >star</span>
+                </button>
+              </div>
             </div>
           </div>
         </section>
@@ -281,6 +327,7 @@ export class TeamsPage implements OnInit {
   constructor(
     private readonly football: FootballService,
     private readonly router: Router,
+    readonly favorites: FavoritesService,
   ) {}
 
   openTeam(teamId: number): void {
@@ -408,5 +455,44 @@ export class TeamsPage implements OnInit {
     if (index === 1) return 'text-secondary';
     if (index === 2) return 'text-tertiary';
     return 'text-on-surface';
+  }
+
+  isTeamFavorite(teamId: number): boolean {
+    return this.favorites.isFavorite('team', teamId);
+  }
+
+  toggleTeamFavorite(event: Event, team: { id: number; name: string; shortName?: string; crest?: string; logoUrl?: string; league?: string; leagueId?: number }): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const leagueName = team.league || this.activeLeagueName();
+    this.favorites.toggleFavorite({
+      type: 'team',
+      externalId: team.id,
+      name: team.name,
+      subtitle: leagueName,
+      imageUrl: team.logoUrl ?? null,
+      metadata: {
+        shortName: team.shortName ?? team.name,
+        abbr: team.crest ?? (team.shortName ?? team.name).slice(0, 3).toUpperCase(),
+        leagueId: team.leagueId ?? this.selectedLeagueId ?? null,
+      },
+    });
+  }
+
+  toggleStandingFavorite(event: Event, row: StandingRow): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.favorites.toggleFavorite({
+      type: 'team',
+      externalId: row.teamId,
+      name: row.teamName,
+      subtitle: this.activeLeagueName(),
+      imageUrl: row.logoUrl ?? null,
+      metadata: {
+        shortName: row.teamName,
+        abbr: row.crest,
+        leagueId: this.selectedLeagueId ?? null,
+      },
+    });
   }
 }

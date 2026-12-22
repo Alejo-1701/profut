@@ -4,6 +4,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { AuthService } from '../auth/auth.service';
 import { ThemeService } from '../shared/theme/theme.service';
 import { PwaInstallService } from '../shared/pwa/pwa-install.service';
+import { FavoritesService } from '../shared/favorites/favorites.service';
 
 @Component({
   selector: 'app-shell',
@@ -84,7 +85,7 @@ import { PwaInstallService } from '../shared/pwa/pwa-install.service';
               <span class="sm:hidden">Instalar</span>
             </button>
 
-            <span class="inline-flex items-center rounded-full bg-surface-container-low px-gutter-sm md:px-gutter-md py-gutter-xs font-label text-label-sm text-on-surface-variant border border-outline-variant/40">
+            <span class="hidden sm:inline-flex items-center rounded-full bg-surface-container-low px-gutter-sm md:px-gutter-md py-gutter-xs font-label text-label-sm text-on-surface-variant border border-outline-variant/40">
               <span class="md:hidden">2026/27</span>
               <span class="hidden md:inline">Temporada 2026/27</span>
             </span>
@@ -99,10 +100,32 @@ import { PwaInstallService } from '../shared/pwa/pwa-install.service';
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">{{ theme.isDark() ? 'light_mode' : 'dark_mode' }}</span>
             </button>
 
+            <a
+              routerLink="/perfil"
+              class="inline-flex items-center gap-2 rounded-full bg-surface-container-low border border-outline-variant/40 pl-1 pr-2 sm:pr-3 py-1 hover:bg-surface-container-high transition-colors duration-state-change"
+              [attr.title]="'Perfil de ' + displayName()"
+              aria-label="Abrir perfil"
+            >
+              <span class="w-7 h-7 rounded-full overflow-hidden bg-primary/10 text-primary inline-flex items-center justify-center shrink-0 border border-outline-variant/30">
+                <img
+                  *ngIf="avatarUrl()"
+                  [src]="avatarUrl()!"
+                  alt="Foto de perfil"
+                  class="w-full h-full object-cover"
+                />
+                <span *ngIf="!avatarUrl()" class="font-label text-[11px] font-semibold">
+                  {{ userInitials() }}
+                </span>
+              </span>
+              <span class="hidden lg:inline font-label text-label-sm text-on-surface max-w-[120px] truncate">
+                {{ displayName() }}
+              </span>
+            </a>
+
             <button
               type="button"
               (click)="logout()"
-              [attr.title]="'Cerrar sesión (' + username + ')'"
+              [attr.title]="'Cerrar sesión (' + displayName() + ')'"
               aria-label="Cerrar sesión"
               class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-low text-on-surface-variant border border-outline-variant/40 hover:bg-surface-container-high hover:text-on-surface transition-colors duration-state-change"
             >
@@ -196,16 +219,33 @@ import { PwaInstallService } from '../shared/pwa/pwa-install.service';
   `,
 })
 export class AppShellComponent implements OnInit {
-  username = 'Usuario';
   showIosModal = false;
   iosHintDismissed = false;
 
   constructor(
-    private readonly auth: AuthService,
+    readonly auth: AuthService,
     private readonly router: Router,
     readonly theme: ThemeService,
     readonly pwa: PwaInstallService,
+    private readonly favorites: FavoritesService,
   ) {}
+
+  displayName(): string {
+    const user = this.auth.currentUser();
+    return user?.displayName || user?.username || 'Usuario';
+  }
+
+  avatarUrl(): string | null {
+    return this.auth.currentUser()?.avatarUrl ?? null;
+  }
+
+  userInitials(): string {
+    const source = this.displayName().trim();
+    if (!source) return 'U';
+    const parts = source.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+  }
 
   toggleTheme(): void {
     this.theme.toggle();
@@ -230,17 +270,18 @@ export class AppShellComponent implements OnInit {
   ngOnInit(): void {
     const current = this.auth.currentUser();
     if (current) {
-      this.username = current.displayName || current.username;
+      this.favorites.load();
       return;
     }
     this.auth.me().subscribe({
       next: (user) => {
         this.auth.setCurrentUser(user);
-        this.username = user.displayName || user.username;
+        this.favorites.load();
       },
       error: (err: { status?: number }) => {
         if (err?.status === 401 || err?.status === 403) {
           this.auth.logout();
+          this.favorites.clear();
           void this.router.navigateByUrl('/login');
         }
       },
@@ -249,6 +290,7 @@ export class AppShellComponent implements OnInit {
 
   logout(): void {
     this.auth.logout();
+    this.favorites.clear();
     void this.router.navigateByUrl('/login');
   }
 }

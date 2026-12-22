@@ -1,11 +1,14 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FootballService } from '../../football/football.service';
 import { LeagueSummary, MatchListItem } from '../../football/football.models';
 import { LeaguePickerComponent } from '../../shared/league-picker/league-picker.component';
 import { MatchDetailPanelComponent } from '../../shared/match-detail-panel/match-detail-panel.component';
 import { TeamCrestComponent } from '../../shared/team-crest/team-crest.component';
+import { FavoritesService } from '../../shared/favorites/favorites.service';
+import { AuthService } from '../../auth/auth.service';
 
 type MatchKind = 'live' | 'upcoming' | 'finished';
 type StatusFilter = 'all' | MatchKind;
@@ -18,7 +21,7 @@ interface CompetitionGroup {
 @Component({
   selector: 'app-matches-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TeamCrestComponent, MatchDetailPanelComponent, LeaguePickerComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TeamCrestComponent, MatchDetailPanelComponent, LeaguePickerComponent],
   template: `
     <div class="flex flex-col gap-gutter-md md:gap-gutter-lg">
       <!-- VIEW 1: Match Cards List (Visible on Load, Grouped by Competition & Ordered by Status) -->
@@ -106,8 +109,22 @@ interface CompetitionGroup {
             </button>
           </div>
 
-          <div class="flex items-center gap-gutter-xs w-full md:w-auto md:min-w-[280px]">
-            <label class="relative flex-1">
+          <div class="flex items-center gap-gutter-xs w-full md:w-auto">
+            <button
+              type="button"
+              (click)="favoritesOnly = !favoritesOnly"
+              class="inline-flex items-center gap-1.5 rounded-full px-3 py-2 font-label text-label-sm border transition-all duration-state-change shrink-0"
+              [ngClass]="favoritesOnly
+                ? 'bg-primary text-on-primary border-primary shadow-sm'
+                : 'bg-surface-container-lowest text-on-surface-variant border-outline-variant/50 hover:text-on-surface hover:bg-surface-container-low'"
+              [attr.aria-pressed]="favoritesOnly"
+              title="Mostrar solo partidos de tus favoritos"
+            >
+              <span class="material-symbols-outlined text-[16px]" [class.icon-filled]="favoritesOnly" aria-hidden="true">star</span>
+              <span>Favoritos</span>
+            </button>
+
+            <label class="relative flex-1 md:min-w-[280px]">
               <span class="sr-only">Buscar equipo o estadio</span>
               <span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
               <input
@@ -218,15 +235,29 @@ interface CompetitionGroup {
 
         <div
           *ngIf="matches.length > 0 && competitionGroups().length === 0"
-          class="bg-surface-container-lowest rounded-lg p-gutter-lg border border-outline-variant/40 flex flex-wrap items-center justify-between gap-gutter-sm"
+          class="bg-surface-container-lowest rounded-lg p-gutter-lg border border-outline-variant/40 flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm"
         >
-          <p class="font-body text-body-md text-on-surface-variant">
-            No hay partidos que coincidan con el filtro actual.
-          </p>
+          <div class="flex flex-col gap-1">
+            <p class="font-body text-body-md text-on-surface-variant">
+              {{ favoritesOnly && !hasAnyFavorites()
+                ? 'Aún no tienes favoritos. Marca ligas o equipos para ver aquí sus partidos.'
+                : (favoritesOnly
+                  ? 'No hay partidos actuales para tus equipos o ligas favoritas.'
+                  : 'No hay partidos que coincidan con el filtro actual.') }}
+            </p>
+            <a
+              *ngIf="favoritesOnly && !hasAnyFavorites()"
+              routerLink="/perfil"
+              class="inline-flex items-center gap-1 font-label text-label-lg text-primary hover:underline"
+            >
+              <span>Ir a mi perfil</span>
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+            </a>
+          </div>
           <button
             type="button"
             (click)="resetFilters()"
-            class="inline-flex items-center gap-1.5 rounded-full bg-primary text-on-primary px-gutter-md py-gutter-xs font-label text-label-sm"
+            class="inline-flex items-center gap-1.5 rounded-full bg-primary text-on-primary px-gutter-md py-gutter-xs font-label text-label-sm self-start sm:self-auto"
           >
             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">restart_alt</span>
             <span>Limpiar filtros</span>
@@ -373,6 +404,7 @@ export class MatchesPage implements OnInit, OnDestroy {
   selectedLeagueId: number | null = null;
   statusFilter: StatusFilter = 'all';
   searchQuery = '';
+  favoritesOnly = false;
   matches: MatchListItem[] = [];
   selectedMatchId: number | null = null;
   source = '';
@@ -381,9 +413,25 @@ export class MatchesPage implements OnInit, OnDestroy {
   listError = '';
   private pollTimer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(private readonly football: FootballService) {}
+  constructor(
+    private readonly football: FootballService,
+    private readonly route: ActivatedRoute,
+    readonly favorites: FavoritesService,
+    private readonly auth: AuthService,
+  ) {}
 
   ngOnInit(): void {
+    const leagueIdParam = this.route.snapshot.queryParamMap.get('leagueId');
+    const parsedLeagueId = leagueIdParam ? Number(leagueIdParam) : NaN;
+    if (Number.isFinite(parsedLeagueId) && parsedLeagueId > 0) {
+      this.selectedLeagueId = parsedLeagueId;
+    } else {
+      const defaultLeagueId = this.auth.currentUser()?.defaultLeagueId;
+      if (typeof defaultLeagueId === 'number' && Number.isFinite(defaultLeagueId) && defaultLeagueId > 0) {
+        this.selectedLeagueId = defaultLeagueId;
+      }
+    }
+
     this.loadMatches(true);
     this.pollTimer = setInterval(() => {
       if (!this.selectedMatchId && !this.loadingList && !this.refreshing) {
@@ -409,6 +457,22 @@ export class MatchesPage implements OnInit, OnDestroy {
   resetFilters(): void {
     this.statusFilter = 'all';
     this.searchQuery = '';
+    this.favoritesOnly = false;
+  }
+
+  hasAnyFavorites(): boolean {
+    return (
+      this.favorites.leagues().length > 0 ||
+      this.favorites.teams().length > 0
+    );
+  }
+
+  isFavoriteMatch(match: MatchListItem): boolean {
+    const leagueId = match.leagueId;
+    const favLeague = typeof leagueId === 'number' && this.favorites.isFavorite('league', leagueId);
+    const favHome = this.favorites.isFavorite('team', match.homeTeam.id);
+    const favAway = this.favorites.isFavorite('team', match.awayTeam.id);
+    return !!favLeague || favHome || favAway;
   }
 
   statusTabs(): Array<{ key: StatusFilter; label: string; count: number }> {
@@ -504,6 +568,9 @@ export class MatchesPage implements OnInit, OnDestroy {
     const groups = new Map<string, MatchListItem[]>();
     for (const match of this.matches) {
       if (this.statusFilter !== 'all' && this.matchKind(match) !== this.statusFilter) {
+        continue;
+      }
+      if (this.favoritesOnly && !this.isFavoriteMatch(match)) {
         continue;
       }
       if (q) {

@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LeagueSummary } from '../../football/football.models';
+import { FavoritesService } from '../favorites/favorites.service';
 
 type RegionFilter = 'all' | 'top5' | 'europe' | 'international';
 
@@ -117,39 +118,53 @@ const TOP5_NAMES = ['premier league', 'la liga', 'serie a', 'bundesliga', 'ligue
             </span>
           </button>
 
-          <button
+          <div
             *ngFor="let league of quickLeagues()"
-            type="button"
-            (click)="choose(league.id)"
-            class="group inline-flex items-center gap-2 rounded-full pl-1.5 pr-3 py-1.5 font-label text-label-sm shrink-0 border transition-all duration-state-change"
+            class="group inline-flex items-center gap-1 rounded-full pl-1.5 pr-1.5 py-1.5 font-label text-label-sm shrink-0 border transition-all duration-state-change"
             [ngClass]="selectedLeagueId === league.id
               ? 'bg-primary text-on-primary border-primary shadow-sm shadow-primary/25'
               : 'bg-surface-container-low/80 hover:bg-surface-container-high text-on-surface border-outline-variant/40 hover:border-primary/40'"
           >
-            <span
-              class="w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0 overflow-hidden"
-              [ngClass]="league.logoUrl ? 'bg-white p-0.5 ring-1 ring-black/5' : (selectedLeagueId === league.id ? 'bg-white/20 text-on-primary' : 'bg-surface-container-highest text-on-surface-variant')"
+            <button
+              type="button"
+              (click)="choose(league.id)"
+              class="inline-flex items-center gap-2 min-w-0"
             >
-              <img
-                *ngIf="league.logoUrl; else chipCode"
-                [src]="league.logoUrl"
-                [alt]="league.name"
-                loading="lazy"
-                class="w-full h-full object-contain"
-              />
-              <ng-template #chipCode>
-                <span class="font-stat text-[10px] font-bold">{{ league.shortCode.slice(0, 3) }}</span>
-              </ng-template>
-            </span>
+              <span
+                class="w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0 overflow-hidden"
+                [ngClass]="league.logoUrl ? 'bg-white p-0.5 ring-1 ring-black/5' : (selectedLeagueId === league.id ? 'bg-white/20 text-on-primary' : 'bg-surface-container-highest text-on-surface-variant')"
+              >
+                <img
+                  *ngIf="league.logoUrl; else chipCode"
+                  [src]="league.logoUrl"
+                  [alt]="league.name"
+                  loading="lazy"
+                  class="w-full h-full object-contain"
+                />
+                <ng-template #chipCode>
+                  <span class="font-stat text-[10px] font-bold">{{ league.shortCode.slice(0, 3) }}</span>
+                </ng-template>
+              </span>
 
-            <span class="whitespace-nowrap">{{ league.name }}</span>
+              <span class="whitespace-nowrap">{{ league.name }}</span>
+            </button>
 
-            <span
-              *ngIf="selectedLeagueId === league.id"
-              class="w-1.5 h-1.5 rounded-full bg-white/90 shrink-0"
-              aria-hidden="true"
-            ></span>
-          </button>
+            <button
+              type="button"
+              (click)="toggleLeagueFavorite($event, league)"
+              class="inline-flex items-center justify-center w-6 h-6 rounded-full shrink-0 transition-colors duration-state-change"
+              [ngClass]="selectedLeagueId === league.id ? 'hover:bg-white/15' : 'hover:bg-surface-container-highest'"
+              [attr.aria-label]="isLeagueFavorite(league.id) ? 'Quitar liga favorita' : 'Guardar liga favorita'"
+              [attr.title]="isLeagueFavorite(league.id) ? 'Quitar de favoritos' : 'Guardar en favoritos'"
+            >
+              <span
+                class="material-symbols-outlined text-[16px]"
+                [class.icon-filled]="isLeagueFavorite(league.id)"
+                [ngClass]="isLeagueFavorite(league.id) ? (selectedLeagueId === league.id ? 'text-on-primary' : 'text-primary') : (selectedLeagueId === league.id ? 'text-on-primary/80' : 'text-on-surface-variant')"
+                aria-hidden="true"
+              >star</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -205,16 +220,18 @@ const TOP5_NAMES = ['premier league', 'la liga', 'serie a', 'bundesliga', 'ligue
           *ngIf="filteredLeagues().length > 0"
           class="max-h-72 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-xs pr-0.5"
         >
-          <button
+          <div
             *ngFor="let league of filteredLeagues()"
-            type="button"
-            (click)="choose(league.id); searchOpen = false"
             class="flex items-center justify-between gap-gutter-sm rounded-lg px-gutter-sm py-2.5 text-left border transition-all duration-state-change"
             [ngClass]="selectedLeagueId === league.id
               ? 'bg-primary text-on-primary border-primary shadow-sm'
               : 'bg-surface-container-low/60 hover:bg-surface-container-high text-on-surface border-outline-variant/30 hover:border-primary/40'"
           >
-            <div class="flex items-center gap-gutter-sm min-w-0">
+            <button
+              type="button"
+              (click)="choose(league.id); searchOpen = false"
+              class="flex items-center gap-gutter-sm min-w-0 flex-1 text-left"
+            >
               <span
                 class="w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0 overflow-hidden"
                 [ngClass]="league.logoUrl ? 'bg-white p-1 ring-1 ring-black/5' : (selectedLeagueId === league.id ? 'bg-white/20 text-on-primary' : 'bg-surface-container-highest text-on-surface-variant')"
@@ -240,16 +257,31 @@ const TOP5_NAMES = ['premier league', 'la liga', 'serie a', 'bundesliga', 'ligue
                   {{ league.country }}{{ league.seasonName ? ' · ' + league.seasonName : '' }}
                 </span>
               </div>
-            </div>
+            </button>
 
-            <span
-              *ngIf="selectedLeagueId === league.id"
-              class="material-symbols-outlined text-[18px] shrink-0"
-              aria-hidden="true"
-            >
-              check_circle
-            </span>
-          </button>
+            <div class="flex items-center gap-1 shrink-0">
+              <span
+                *ngIf="selectedLeagueId === league.id"
+                class="material-symbols-outlined text-[18px]"
+                aria-hidden="true"
+              >check_circle</span>
+              <button
+                type="button"
+                (click)="toggleLeagueFavorite($event, league)"
+                class="inline-flex items-center justify-center w-8 h-8 rounded-full transition-colors duration-state-change"
+                [ngClass]="selectedLeagueId === league.id ? 'hover:bg-white/15' : 'hover:bg-surface-container-highest'"
+                [attr.aria-label]="isLeagueFavorite(league.id) ? 'Quitar liga favorita' : 'Guardar liga favorita'"
+                [attr.title]="isLeagueFavorite(league.id) ? 'Quitar de favoritos' : 'Guardar en favoritos'"
+              >
+                <span
+                  class="material-symbols-outlined text-[18px]"
+                  [class.icon-filled]="isLeagueFavorite(league.id)"
+                  [ngClass]="isLeagueFavorite(league.id) ? (selectedLeagueId === league.id ? 'text-on-primary' : 'text-primary') : (selectedLeagueId === league.id ? 'text-on-primary/80' : 'text-on-surface-variant')"
+                  aria-hidden="true"
+                >star</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -272,13 +304,20 @@ export class LeaguePickerComponent {
   query = '';
   region: RegionFilter = 'all';
 
+  constructor(readonly favorites: FavoritesService) {}
+
   activeLeague(): LeagueSummary | undefined {
     if (this.selectedLeagueId === null) return undefined;
     return this.leagues.find((l) => l.id === this.selectedLeagueId);
   }
 
   quickLeagues(): LeagueSummary[] {
-    return this.leagues;
+    return [...this.leagues].sort((a, b) => {
+      const af = this.isLeagueFavorite(a.id) ? 1 : 0;
+      const bf = this.isLeagueFavorite(b.id) ? 1 : 0;
+      if (af !== bf) return bf - af;
+      return 0;
+    });
   }
 
   toggleExplorer(): void {
@@ -333,7 +372,34 @@ export class LeaguePickerComponent {
           l.shortCode.toLowerCase().includes(q)
         );
       })
+      .sort((a, b) => {
+        const af = this.isLeagueFavorite(a.id) ? 1 : 0;
+        const bf = this.isLeagueFavorite(b.id) ? 1 : 0;
+        if (af !== bf) return bf - af;
+        return a.name.localeCompare(b.name);
+      })
       .slice(0, 60);
+  }
+
+  isLeagueFavorite(leagueId: number): boolean {
+    return this.favorites.isFavorite('league', leagueId);
+  }
+
+  toggleLeagueFavorite(event: Event, league: LeagueSummary): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.favorites.toggleFavorite({
+      type: 'league',
+      externalId: league.id,
+      name: league.name,
+      subtitle: league.country,
+      imageUrl: league.logoUrl ?? null,
+      metadata: {
+        shortCode: league.shortCode,
+        seasonId: league.seasonId ?? null,
+        seasonName: league.seasonName ?? null,
+      },
+    });
   }
 
   choose(id: number | null): void {
