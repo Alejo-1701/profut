@@ -54,6 +54,11 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./pages/heatmaps/heatmaps.page').then((m) => m.HeatmapsPage),
       },
+      {
+        path: 'perfil',
+        loadComponent: () =>
+          import('./pages/profile/profile.page').then((m) => m.ProfilePage),
+      },
     ],
   },
   { path: '**', redirectTo: 'login' },

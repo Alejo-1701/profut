@@ -178,8 +178,9 @@ describe('AuthService', () => {
     });
 
     expect(result.accessToken).toBe('signed-token');
-    expect(result.user.googleId).toBe('google-sub-123');
     expect(result.user.email).toBe('alejo@gmail.com');
+    expect((result.user as Record<string, unknown>)['googleId']).toBeUndefined();
+    expect((result.user as Record<string, unknown>)['passwordHash']).toBeUndefined();
   });
 
   it('generates a 6-digit recovery code and resets password when valid', async () => {

@@ -5,6 +5,7 @@ import { FootballService } from '../../football/football.service';
 import { MatchListItem, TeamProfile } from '../../football/football.models';
 import { MatchDetailPanelComponent } from '../../shared/match-detail-panel/match-detail-panel.component';
 import { TeamCrestComponent } from '../../shared/team-crest/team-crest.component';
+import { FavoritesService } from '../../shared/favorites/favorites.service';
 
 type MatchKind = 'live' | 'upcoming' | 'finished';
 type StatusFilter = 'all' | MatchKind;
@@ -63,7 +64,23 @@ interface CompetitionGroup {
                 tone="primary"
               ></app-team-crest>
               <div class="min-w-0">
-                <h1 class="font-headline text-headline-md md:text-headline-lg text-on-surface truncate">{{ team.name }}</h1>
+                <div class="flex items-center gap-gutter-sm">
+                  <h1 class="font-headline text-headline-md md:text-headline-lg text-on-surface truncate">{{ team.name }}</h1>
+                  <button
+                    type="button"
+                    (click)="toggleTeamFavorite()"
+                    class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-low hover:bg-surface-container-high border border-outline-variant/40 transition-colors duration-state-change shrink-0"
+                    [attr.aria-label]="isTeamFavorite() ? 'Quitar equipo favorito' : 'Guardar equipo favorito'"
+                    [attr.title]="isTeamFavorite() ? 'Quitar de favoritos' : 'Guardar en favoritos'"
+                  >
+                    <span
+                      class="material-symbols-outlined text-[20px]"
+                      [class.icon-filled]="isTeamFavorite()"
+                      [ngClass]="isTeamFavorite() ? 'text-primary' : 'text-on-surface-variant'"
+                      aria-hidden="true"
+                    >star</span>
+                  </button>
+                </div>
                 <p class="font-body text-body-sm md:text-body-md text-on-surface-variant">
                   {{ team.country }} · {{ team.venue }}<span *ngIf="team.founded"> · Fundado {{ team.founded }}</span>
                 </p>
@@ -283,6 +300,7 @@ export class TeamMatchesPage implements OnInit {
   constructor(
     private readonly route: ActivatedRoute,
     private readonly football: FootballService,
+    readonly favorites: FavoritesService,
   ) {}
 
   ngOnInit(): void {
@@ -412,6 +430,25 @@ export class TeamMatchesPage implements OnInit {
     if (k === 'upcoming') return 'text-stat-md text-on-surface-variant';
     if (k === 'live') return 'text-stat-lg text-secondary';
     return 'text-stat-lg text-primary';
+  }
+
+  isTeamFavorite(): boolean {
+    return !!this.team && this.favorites.isFavorite('team', this.team.id);
+  }
+
+  toggleTeamFavorite(): void {
+    if (!this.team) return;
+    this.favorites.toggleFavorite({
+      type: 'team',
+      externalId: this.team.id,
+      name: this.team.name,
+      subtitle: this.team.country || 'Equipo',
+      imageUrl: this.team.logoUrl ?? null,
+      metadata: {
+        shortName: this.team.shortName ?? this.team.name,
+        abbr: this.team.crest ?? (this.team.shortName ?? this.team.name).slice(0, 3).toUpperCase(),
+      },
+    });
   }
 
   shortDate(raw: string): string {

@@ -19,7 +19,17 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 
-type SafeUser = Omit<User, 'passwordHash'>;
+export type SafeUser = {
+  id: number;
+  username: string;
+  email: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+  bio: string | null;
+  defaultLeagueId: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
 
 type GoogleTokenInfo = {
   aud?: string;
@@ -43,9 +53,18 @@ export class AuthService {
     @Optional() private readonly config?: ConfigService,
   ) {}
 
-  private toSafeUser(user: User): SafeUser {
-    const { passwordHash: _passwordHash, ...safeUser } = user;
-    return safeUser;
+  toSafeUser(user: User): SafeUser {
+    return {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      displayName: user.displayName,
+      avatarUrl: user.avatarUrl,
+      bio: user.bio,
+      defaultLeagueId: user.defaultLeagueId,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    };
   }
 
   private signToken(user: User): string {

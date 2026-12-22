@@ -4,6 +4,8 @@ export interface User {
   email?: string | null;
   displayName?: string | null;
   avatarUrl?: string | null;
+  bio?: string | null;
+  defaultLeagueId?: number | null;
   createdAt: string;
   updatedAt: string;
 }
