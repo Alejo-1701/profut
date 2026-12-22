@@ -14,6 +14,7 @@ import { PitchHeatmapComponent } from '../pitch-heatmap/pitch-heatmap.component'
 import { PlayerAvatarComponent } from '../player-avatar/player-avatar.component';
 import { PlayerProfileModalComponent } from '../player-profile-modal/player-profile-modal.component';
 import { TeamCrestComponent } from '../team-crest/team-crest.component';
+import { FavoritesService } from '../favorites/favorites.service';
 
 type MobileTab = 'mapa' | 'stats' | 'jugadores';
 type HeatTeam = 'local' | 'visitante' | 'ambos';
@@ -570,7 +571,23 @@ type HeatLayer = 'toques' | 'presion' | 'tiros';
                     </td>
                   </ng-container>
                   <td class="px-gutter-sm py-gutter-sm text-right">
-                    <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">chevron_right</span>
+                    <div class="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        (click)="togglePlayerFavorite($event, player)"
+                        class="inline-flex items-center justify-center w-8 h-8 rounded-full hover:bg-surface-container-high transition-colors duration-state-change"
+                        [attr.aria-label]="isPlayerFavorite(player) ? 'Quitar jugador favorito' : 'Guardar jugador favorito'"
+                        [attr.title]="isPlayerFavorite(player) ? 'Quitar de favoritos' : 'Guardar en favoritos'"
+                      >
+                        <span
+                          class="material-symbols-outlined text-[18px]"
+                          [class.icon-filled]="isPlayerFavorite(player)"
+                          [ngClass]="isPlayerFavorite(player) ? 'text-primary' : 'text-on-surface-variant'"
+                          aria-hidden="true"
+                        >star</span>
+                      </button>
+                      <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">chevron_right</span>
+                    </div>
                   </td>
                 </tr>
               </tbody>
@@ -579,13 +596,15 @@ type HeatLayer = 'toques' | 'presion' | 'tiros';
 
           <!-- Mobile Player Cards (Opens Modal on Tap) -->
           <div class="flex md:hidden flex-col gap-gutter-sm">
-            <button
+            <div
               *ngFor="let player of detail.keyPlayers"
-              type="button"
-              (click)="openPlayerModal(player)"
-              class="w-full text-left bg-surface-container-lowest hover:bg-surface-container-low rounded-lg p-gutter-md border border-outline-variant/40 flex items-center justify-between gap-gutter-sm transition-colors duration-state-change"
+              class="w-full bg-surface-container-lowest hover:bg-surface-container-low rounded-lg p-gutter-md border border-outline-variant/40 flex items-center justify-between gap-gutter-sm transition-colors duration-state-change"
             >
-              <div class="flex items-center gap-gutter-sm min-w-0">
+              <button
+                type="button"
+                (click)="openPlayerModal(player)"
+                class="flex items-center gap-gutter-sm min-w-0 flex-1 text-left"
+              >
                 <app-player-avatar
                   [photoUrl]="player.photoUrl"
                   [name]="player.name"
@@ -598,7 +617,7 @@ type HeatLayer = 'toques' | 'presion' | 'tiros';
                     {{ player.teamName }} · {{ player.position }}<span *ngIf="player.jerseyNumber"> · #{{ player.jerseyNumber }}</span>
                   </p>
                 </div>
-              </div>
+              </button>
               <div class="flex items-center gap-gutter-xs shrink-0">
                 <span
                   *ngIf="!isUpcoming(detail.status)"
@@ -613,9 +632,23 @@ type HeatLayer = 'toques' | 'presion' | 'tiros';
                 >
                   Ver ficha
                 </span>
+                <button
+                  type="button"
+                  (click)="togglePlayerFavorite($event, player)"
+                  class="inline-flex items-center justify-center w-8 h-8 rounded-full hover:bg-surface-container-high transition-colors duration-state-change"
+                  [attr.aria-label]="isPlayerFavorite(player) ? 'Quitar jugador favorito' : 'Guardar jugador favorito'"
+                  [attr.title]="isPlayerFavorite(player) ? 'Quitar de favoritos' : 'Guardar en favoritos'"
+                >
+                  <span
+                    class="material-symbols-outlined text-[18px]"
+                    [class.icon-filled]="isPlayerFavorite(player)"
+                    [ngClass]="isPlayerFavorite(player) ? 'text-primary' : 'text-on-surface-variant'"
+                    aria-hidden="true"
+                  >star</span>
+                </button>
                 <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">chevron_right</span>
               </div>
-            </button>
+            </div>
           </div>
         </section>
 
@@ -651,7 +684,10 @@ export class MatchDetailPanelComponent implements OnChanges {
   loadingPlayerId: number | null = null;
   private readonly playerProfiles = new Map<number, PlayerProfileDetail>();
 
-  constructor(private readonly football: FootballService) {}
+  constructor(
+    private readonly football: FootballService,
+    readonly favorites: FavoritesService,
+  ) {}
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['matchId'] && this.matchId) {
@@ -734,6 +770,30 @@ export class MatchDetailPanelComponent implements OnChanges {
 
   profileFor(playerId: number): PlayerProfileDetail | undefined {
     return this.playerProfiles.get(playerId);
+  }
+
+  isPlayerFavorite(player: MatchPlayerItem): boolean {
+    return this.favorites.isFavorite('player', player.id);
+  }
+
+  togglePlayerFavorite(event: Event, player: MatchPlayerItem): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const profile = this.profileFor(player.id);
+    this.favorites.toggleFavorite({
+      type: 'player',
+      externalId: player.id,
+      name: player.name,
+      subtitle: [player.teamName, player.position].filter(Boolean).join(' · '),
+      imageUrl: profile?.photoUrl || player.photoUrl || null,
+      metadata: {
+        teamId: player.teamId ?? profile?.currentTeam?.id ?? null,
+        teamName: player.teamName,
+        position: player.position,
+        shirtNumber: player.jerseyNumber ?? null,
+        leagueId: this.detail?.leagueId ?? null,
+      },
+    });
   }
 
   displayRating(player: MatchPlayerItem): string {

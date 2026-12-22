@@ -8,16 +8,35 @@ datasource db {
 }
 
 model User {
-  id           Int                  @id @default(autoincrement())
-  username     String               @unique
-  email        String?              @unique
-  googleId     String?              @unique
-  displayName  String?
-  avatarUrl    String?
-  passwordHash String
-  createdAt    DateTime             @default(now())
-  updatedAt    DateTime             @updatedAt
-  resetTokens  PasswordResetToken[]
+  id              Int                  @id @default(autoincrement())
+  username        String               @unique
+  email           String?              @unique
+  googleId        String?              @unique
+  displayName     String?
+  avatarUrl       String?
+  bio             String?
+  defaultLeagueId Int?
+  passwordHash    String
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  resetTokens     PasswordResetToken[]
+  favorites       UserFavorite[]
+}
+
+model UserFavorite {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       String   // 'league' | 'team' | 'player'
+  externalId Int
+  name       String
+  subtitle   String?
+  imageUrl   String?
+  metadata   String?  // JSON string opcional (shortName, abbr, country, teamId, etc.)
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, type, externalId])
+  @@index([userId, type])
 }
 
 model PasswordResetToken {

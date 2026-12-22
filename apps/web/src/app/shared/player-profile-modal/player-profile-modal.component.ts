@@ -3,6 +3,7 @@ import { Component, EventEmitter, HostListener, Input, Output } from '@angular/c
 import { MatchPlayerItem, PlayerProfileDetail } from '../../football/football.models';
 import { PlayerAvatarComponent } from '../player-avatar/player-avatar.component';
 import { TeamCrestComponent } from '../team-crest/team-crest.component';
+import { FavoritesService } from '../favorites/favorites.service';
 
 @Component({
   selector: 'app-player-profile-modal',
@@ -60,14 +61,30 @@ import { TeamCrestComponent } from '../team-crest/team-crest.component';
             </div>
           </div>
 
-          <button
-            type="button"
-            (click)="close.emit()"
-            aria-label="Cerrar ficha del jugador"
-            class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-lowest hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border border-outline-variant/40 shrink-0 transition-colors duration-state-change"
-          >
-            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
-          </button>
+          <div class="flex items-center gap-gutter-xs shrink-0">
+            <button
+              type="button"
+              (click)="toggleFavorite()"
+              [attr.aria-label]="isFavorite() ? 'Quitar jugador favorito' : 'Guardar jugador favorito'"
+              [attr.title]="isFavorite() ? 'Quitar de favoritos' : 'Guardar en favoritos'"
+              class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-lowest hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border border-outline-variant/40 transition-colors duration-state-change"
+            >
+              <span
+                class="material-symbols-outlined text-[20px]"
+                [class.icon-filled]="isFavorite()"
+                [ngClass]="isFavorite() ? 'text-primary' : ''"
+                aria-hidden="true"
+              >star</span>
+            </button>
+            <button
+              type="button"
+              (click)="close.emit()"
+              aria-label="Cerrar ficha del jugador"
+              class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-lowest hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border border-outline-variant/40 transition-colors duration-state-change"
+            >
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+            </button>
+          </div>
         </header>
 
         <!-- Scrollable Modal Body -->
@@ -281,6 +298,31 @@ export class PlayerProfileModalComponent {
   @Input() isUpcomingMatch = false;
   @Input() tone: 'primary' | 'secondary' | 'neutral' = 'primary';
   @Output() close = new EventEmitter<void>();
+
+  constructor(readonly favorites: FavoritesService) {}
+
+  isFavorite(): boolean {
+    return !!this.player && this.favorites.isFavorite('player', this.player.id);
+  }
+
+  toggleFavorite(): void {
+    if (!this.player) return;
+    const teamName = this.profile?.currentTeam?.name || this.player.teamName || '';
+    const position = this.profile?.position || this.profile?.detailedPosition || this.player.position || 'Jugador';
+    this.favorites.toggleFavorite({
+      type: 'player',
+      externalId: this.player.id,
+      name: this.profile?.name || this.player.name,
+      subtitle: [teamName, position].filter(Boolean).join(' · ') || position,
+      imageUrl: this.profile?.photoUrl || this.player.photoUrl || null,
+      metadata: {
+        teamId: this.profile?.currentTeam?.id ?? this.player.teamId ?? null,
+        teamName,
+        position,
+        shirtNumber: this.profile?.jerseyNumber ?? this.player.jerseyNumber ?? null,
+      },
+    });
+  }
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
