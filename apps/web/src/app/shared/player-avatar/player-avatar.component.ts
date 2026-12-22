@@ -15,6 +15,7 @@ import { Component, Input, OnChanges } from '@angular/core';
         [src]="photoUrl"
         [alt]="name"
         loading="lazy"
+        decoding="async"
         (error)="imgFailed = true"
         class="h-full w-full object-cover object-top"
       />

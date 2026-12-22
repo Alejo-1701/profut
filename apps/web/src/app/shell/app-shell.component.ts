@@ -19,11 +19,10 @@ import { PwaInstallService } from '../shared/pwa/pwa-install.service';
               routerLink="/partidos"
               class="flex items-center gap-gutter-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
             >
-              <img
-                src="assets/logo-profut-sm.png"
-                alt="ProFut"
-                class="h-10 md:h-11 w-auto object-contain drop-shadow-sm"
-              />
+              <picture>
+                <source srcset="assets/logo-profut-sm.webp" type="image/webp">
+                <img src="assets/logo-profut-sm.png" alt="ProFut" width="128" height="111" decoding="async" class="h-10 md:h-11 w-auto object-contain drop-shadow-sm" />
+              </picture>
               <span class="font-title text-title-md md:font-headline md:text-headline-md text-on-surface tracking-tight">ProFut</span>
             </a>
 

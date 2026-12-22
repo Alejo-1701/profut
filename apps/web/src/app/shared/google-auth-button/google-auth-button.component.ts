@@ -6,6 +6,7 @@ import {
   EventEmitter,
   Input,
   NgZone,
+  OnDestroy,
   Output,
   ViewChild,
 } from '@angular/core';
@@ -39,6 +40,11 @@ type GoogleWindow = Window & {
       id?: GoogleAccountsId;
     };
   };
+};
+
+type IdleCallbackWindow = Window & {
+  requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+  cancelIdleCallback?: (handle: number) => void;
 };
 
 let gsiScriptPromise: Promise<void> | null = null;
@@ -96,7 +102,7 @@ function loadGoogleGsiScript(): Promise<void> {
         type="button"
         (click)="onFallbackClick()"
         [disabled]="loading"
-        class="w-full inline-flex items-center justify-center gap-gutter-sm rounded-full bg-surface-container-low hover:bg-surface-container-high text-on-surface border border-outline-variant/60 px-gutter-lg py-gutter-sm font-label text-label-lg transition-colors duration-150 disabled:opacity-60"
+        class="w-full min-h-[42px] inline-flex items-center justify-center gap-gutter-sm rounded-full bg-surface-container-low hover:bg-surface-container-high text-on-surface border border-outline-variant/60 px-gutter-lg py-gutter-sm font-label text-label-lg transition-colors duration-150 disabled:opacity-60"
       >
         <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -128,7 +134,7 @@ function loadGoogleGsiScript(): Promise<void> {
     </div>
   `,
 })
-export class GoogleAuthButtonComponent implements AfterViewInit {
+export class GoogleAuthButtonComponent implements AfterViewInit, OnDestroy {
   @Input() label = 'Continuar con Google';
   @Input() mode: 'signin' | 'signup' = 'signin';
   @Output() authenticated = new EventEmitter<AuthResponse>();
@@ -141,6 +147,12 @@ export class GoogleAuthButtonComponent implements AfterViewInit {
   googleEnabled = false;
   noticeMessage = '';
 
+  private idleHandle: number | null = null;
+  private idleHandleKind: 'idle' | 'timeout' | null = null;
+  private initPromise: Promise<void> | null = null;
+  private initCompleted = false;
+  private destroyed = false;
+
   constructor(
     private readonly auth: AuthService,
     private readonly theme: ThemeService,
@@ -148,22 +160,89 @@ export class GoogleAuthButtonComponent implements AfterViewInit {
   ) {}
 
   ngAfterViewInit(): void {
-    this.auth.getConfig().subscribe({
-      next: (cfg) => {
-        this.googleEnabled = cfg.googleEnabled;
-        if (cfg.googleEnabled && cfg.googleClientId) {
-          void this.initGoogleButton(cfg.googleClientId);
-        }
-      },
-      error: () => {
-        this.googleEnabled = false;
-      },
+    this.scheduleInit();
+  }
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    this.cancelScheduledInit();
+  }
+
+  private scheduleInit(): void {
+    if (this.initPromise || this.initCompleted) return;
+    if (typeof window === 'undefined') {
+      void this.startInit();
+      return;
+    }
+
+    const win = window as IdleCallbackWindow;
+    if (typeof win.requestIdleCallback === 'function') {
+      this.idleHandleKind = 'idle';
+      this.idleHandle = win.requestIdleCallback(() => {
+        this.idleHandle = null;
+        this.idleHandleKind = null;
+        void this.startInit();
+      }, { timeout: 2500 });
+      return;
+    }
+
+    this.idleHandleKind = 'timeout';
+    this.idleHandle = window.setTimeout(() => {
+      this.idleHandle = null;
+      this.idleHandleKind = null;
+      void this.startInit();
+    }, 1500);
+  }
+
+  private cancelScheduledInit(): void {
+    if (this.idleHandle === null) return;
+    if (this.idleHandleKind === 'idle') {
+      (window as IdleCallbackWindow).cancelIdleCallback?.(this.idleHandle);
+    } else {
+      window.clearTimeout(this.idleHandle);
+    }
+    this.idleHandle = null;
+    this.idleHandleKind = null;
+  }
+
+  private startInit(): Promise<void> {
+    if (this.initPromise) return this.initPromise;
+    this.cancelScheduledInit();
+
+    this.initPromise = new Promise<void>((resolve) => {
+      this.auth.getConfig().subscribe({
+        next: (cfg) => {
+          if (this.destroyed) {
+            this.initCompleted = true;
+            resolve();
+            return;
+          }
+          this.googleEnabled = cfg.googleEnabled;
+          if (cfg.googleEnabled && cfg.googleClientId) {
+            void this.initGoogleButton(cfg.googleClientId).finally(() => {
+              this.initCompleted = true;
+              resolve();
+            });
+            return;
+          }
+          this.initCompleted = true;
+          resolve();
+        },
+        error: () => {
+          this.googleEnabled = false;
+          this.initCompleted = true;
+          resolve();
+        },
+      });
     });
+
+    return this.initPromise;
   }
 
   private async initGoogleButton(clientId: string): Promise<void> {
     try {
       await loadGoogleGsiScript();
+      if (this.destroyed) return;
       const gsi = (window as GoogleWindow).google?.accounts?.id;
       const host = this.googleBtnHost?.nativeElement;
       if (!gsi || !host) return;
@@ -223,7 +302,31 @@ export class GoogleAuthButtonComponent implements AfterViewInit {
     });
   }
 
-  onFallbackClick(): void {
+  async onFallbackClick(): Promise<void> {
+    if (this.sdkReady) {
+      const gsi = (window as GoogleWindow).google?.accounts?.id;
+      if (gsi) {
+        gsi.prompt();
+        return;
+      }
+    }
+
+    if (!this.initCompleted) {
+      this.loading = true;
+      this.noticeMessage = '';
+      try {
+        await this.startInit();
+      } finally {
+        this.loading = false;
+      }
+
+      const gsi = (window as GoogleWindow).google?.accounts?.id;
+      if (this.sdkReady && gsi) {
+        gsi.prompt();
+        return;
+      }
+    }
+
     if (this.googleEnabled) {
       const gsi = (window as GoogleWindow).google?.accounts?.id;
       if (gsi) {
